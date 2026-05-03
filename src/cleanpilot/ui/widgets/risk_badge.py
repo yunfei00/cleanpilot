@@ -9,6 +9,10 @@ RISK_LABELS = {
     "medium": "中风险",
     "high": "高风险",
     "danger": "危险",
+    "低风险": "低风险",
+    "中风险": "中风险",
+    "高风险": "高风险",
+    "危险": "危险",
 }
 
 RISK_COLORS = {
@@ -16,6 +20,10 @@ RISK_COLORS = {
     "medium": "#b8860b",
     "high": "#ef6c00",
     "danger": "#c62828",
+    "低风险": "#2e7d32",
+    "中风险": "#b8860b",
+    "高风险": "#ef6c00",
+    "危险": "#c62828",
 }
 
 
@@ -24,7 +32,10 @@ def risk_label(level: str) -> str:
 
 
 def risk_color(level: str) -> str:
-    return RISK_COLORS.get(level, "#6b7280")
+    if level in RISK_COLORS:
+        return RISK_COLORS[level]
+    key = str(level).lower()
+    return RISK_COLORS.get(key, "#6b7280")
 
 
 class RiskBadge(QLabel):

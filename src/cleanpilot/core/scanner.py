@@ -8,7 +8,7 @@ from typing import Callable, Iterable
 
 from loguru import logger
 
-from cleanpilot.core.models import CleanRule, ScanFileItem, ScanRuleResult, ScanSummary
+from cleanpilot.core.models import CleanRule, ScanFileItem, ScanRuleResult, ScanSummary, ScanTargetItem
 from cleanpilot.core.junction_utils import is_junction
 from cleanpilot.core.safety import normalize_path, validate_clean_path
 
@@ -63,6 +63,8 @@ class DiskScanner:
             rule_id=rule.id,
             rule_name=rule.name,
             risk_level=rule.risk_level,
+            delete_target=rule.delete_target,
+            delete_mode=rule.delete_mode,
             status="empty",
             delete_empty_dirs=rule.delete_empty_dirs,
         )
@@ -83,6 +85,12 @@ class DiskScanner:
             root = normalize_path(raw_path)
             result.root_paths.append(str(root))
             try:
+                if rule.delete_target == "directory":
+                    self._scan_directory_target(root, rule, result)
+                    continue
+                if self._uses_directory_contents_mode(rule) and root.is_dir():
+                    self._scan_directory_contents(root, rule, result)
+                    continue
                 for file_path in self._iter_files(root, rule.recursive):
                     if self._is_cancelled():
                         result.status = "cancelled"
@@ -104,7 +112,91 @@ class DiskScanner:
 
         if result.file_count > 0 and result.status not in {"partial_error", "skipped_unsafe", "cancelled"}:
             result.status = "ok"
+        elif result.targets and result.status not in {"partial_error", "skipped_unsafe", "cancelled"}:
+            result.status = "ok"
         return result
+
+    def _scan_directory_target(self, root: Path, rule: CleanRule, result: ScanRuleResult) -> None:
+        if not root.exists():
+            result.status = "partial_error"
+            self._message(f"路径不存在，跳过目录规则：{root}")
+            return
+        if not root.is_dir():
+            result.status = "partial_error"
+            self._message(f"路径不是目录，跳过目录规则：{root}")
+            return
+
+        is_link = self._is_link_directory(root)
+        file_count, total_size = (0, 0) if is_link else self._measure_directory(root)
+        result.targets.append(
+            ScanTargetItem(
+                rule_id=rule.id,
+                rule_name=rule.name,
+                risk_level=rule.risk_level,
+                path=str(root),
+                size=total_size,
+                file_count=file_count,
+                delete_target=rule.delete_target,
+                delete_mode=rule.delete_mode,
+                is_link=is_link,
+            )
+        )
+        result.file_count += file_count
+        result.total_bytes += total_size
+        if is_link:
+            self._message(f"检测到链接目录，将仅删除链接本身：{root}")
+
+    def _scan_directory_contents(self, root: Path, rule: CleanRule, result: ScanRuleResult) -> None:
+        if self._is_link_directory(root):
+            result.targets.append(
+                ScanTargetItem(
+                    rule_id=rule.id,
+                    rule_name=rule.name,
+                    risk_level=rule.risk_level,
+                    path=str(root),
+                    delete_target=rule.delete_target,
+                    delete_mode=rule.delete_mode,
+                    is_link=True,
+                    status="blocked",
+                )
+            )
+            result.status = "partial_error"
+            self._message(f"检测到链接目录，拒绝按内容模式递归清理目标目录：{root}")
+            return
+
+        for child in root.iterdir():
+            if self._is_cancelled():
+                result.status = "cancelled"
+                return
+            if rule.exclude_patterns and self._matches(child, rule.exclude_patterns):
+                continue
+            try:
+                is_link = self._is_link_directory(child)
+                if child.is_dir():
+                    file_count, total_size = (0, 0) if is_link else self._measure_directory(child)
+                elif child.is_file():
+                    file_count, total_size = 1, child.stat().st_size
+                else:
+                    continue
+            except OSError as exc:
+                logger.warning("读取目录内容失败，跳过 {}: {}", child, exc)
+                result.status = "partial_error"
+                continue
+            result.targets.append(
+                ScanTargetItem(
+                    rule_id=rule.id,
+                    rule_name=rule.name,
+                    risk_level=rule.risk_level,
+                    path=str(child),
+                    size=total_size,
+                    file_count=file_count,
+                    delete_target=rule.delete_target,
+                    delete_mode=rule.delete_mode,
+                    is_link=is_link,
+                )
+            )
+            result.file_count += file_count
+            result.total_bytes += total_size
 
     def _iter_files(self, root: Path, recursive: bool) -> Iterable[Path]:
         if root.is_file():
@@ -182,6 +274,33 @@ class DiskScanner:
     def _walk_error(self, error: OSError) -> None:
         logger.warning("遍历目录失败: {}", error)
         self._message(f"遍历目录失败：{error}")
+
+    @staticmethod
+    def _uses_directory_contents_mode(rule: CleanRule) -> bool:
+        return rule.source == "user" and rule.delete_target == "contents" and (not rule.patterns or rule.patterns == ["*"])
+
+    @staticmethod
+    def _measure_directory(path: Path) -> tuple[int, int]:
+        file_count = 0
+        total_size = 0
+        try:
+            for file_path in path.rglob("*"):
+                try:
+                    if file_path.is_file():
+                        file_count += 1
+                        total_size += file_path.stat().st_size
+                except OSError:
+                    continue
+        except OSError:
+            pass
+        return file_count, total_size
+
+    @staticmethod
+    def _is_link_directory(path: Path) -> bool:
+        try:
+            return path.is_symlink() or is_junction(path)
+        except OSError:
+            return False
 
     def _message(self, message: str) -> None:
         logger.info(message)

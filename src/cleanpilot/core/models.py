@@ -7,6 +7,27 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 RiskLevel = Literal["low", "medium", "high", "danger"]
+DeleteTarget = Literal["contents", "directory"]
+DeleteMode = Literal["recycle_bin", "permanent"]
+
+
+DELETE_TARGET_LABELS: dict[str, str] = {
+    "contents": "删除内容",
+    "directory": "删除目录",
+}
+
+DELETE_MODE_LABELS: dict[str, str] = {
+    "recycle_bin": "回收站",
+    "permanent": "永久删除",
+}
+
+
+def delete_target_label(value: str) -> str:
+    return DELETE_TARGET_LABELS.get(value, value)
+
+
+def delete_mode_label(value: str) -> str:
+    return DELETE_MODE_LABELS.get(value, value)
 
 
 class CleanRule(BaseModel):
@@ -23,6 +44,8 @@ class CleanRule(BaseModel):
     exclude_patterns: list[str] = Field(default_factory=lambda: ["*.lock"])
     older_than_days: int = 0
     delete_empty_dirs: bool = True
+    delete_target: DeleteTarget = "contents"
+    delete_mode: DeleteMode = "recycle_bin"
     require_admin: bool = False
     description: str
     impact: str
@@ -41,14 +64,30 @@ class ScanFileItem(BaseModel):
     status: str = "pending"
 
 
+class ScanTargetItem(BaseModel):
+    rule_id: str
+    rule_name: str
+    risk_level: RiskLevel
+    path: str
+    size: int = 0
+    file_count: int = 0
+    delete_target: DeleteTarget = "contents"
+    delete_mode: DeleteMode = "recycle_bin"
+    is_link: bool = False
+    status: str = "pending"
+
+
 class ScanRuleResult(BaseModel):
     rule_id: str
     rule_name: str
     risk_level: RiskLevel
+    delete_target: DeleteTarget = "contents"
+    delete_mode: DeleteMode = "recycle_bin"
     file_count: int = 0
     total_bytes: int = 0
     status: str = "pending"
     files: list[ScanFileItem] = Field(default_factory=list)
+    targets: list[ScanTargetItem] = Field(default_factory=list)
     root_paths: list[str] = Field(default_factory=list)
     delete_empty_dirs: bool = False
 
@@ -67,6 +106,7 @@ class CleanFileResult(BaseModel):
     risk_level: RiskLevel
     path: str
     size: int
+    file_count: int = 1
     status: str
     error_message: str | None = None
 

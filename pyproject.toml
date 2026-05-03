@@ -31,4 +31,6 @@ cleanpilot = ["resources/*.qss"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+# 避免部分 Windows 环境对 %LOCALAPPDATA%\Temp 下 pytest 根目录无权限
+addopts = "--basetemp=.pytest_basetemp"
 

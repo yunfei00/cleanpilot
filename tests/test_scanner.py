@@ -216,3 +216,39 @@ def test_scanner_skips_junction_roots(monkeypatch, tmp_path) -> None:
     summary = DiskScanner().scan_rules([rule])
 
     assert summary.total_files == 0
+
+
+def test_scanner_summarizes_directory_delete_rule_without_file_rows(tmp_path) -> None:
+    root = tmp_path / "old-cache"
+    nested = root / "nested"
+    nested.mkdir(parents=True)
+    (nested / "a.bin").write_bytes(b"abc")
+    (root / "b.bin").write_bytes(b"12345")
+    rule = CleanRule(
+        id="custom_directory",
+        name="目录删除规则",
+        category="自定义规则",
+        enabled=True,
+        risk_level="medium",
+        paths=[str(root)],
+        recursive=True,
+        patterns=["*"],
+        exclude_patterns=[],
+        older_than_days=0,
+        delete_empty_dirs=False,
+        delete_target="directory",
+        delete_mode="permanent",
+        require_admin=False,
+        description="测试描述",
+        impact="测试影响",
+        recommendation="测试建议",
+        source="user",
+    )
+
+    summary = DiskScanner().scan_rules([rule])
+
+    assert summary.total_files == 2
+    assert summary.total_bytes == 8
+    assert summary.rule_results[0].files == []
+    assert len(summary.rule_results[0].targets) == 1
+    assert summary.rule_results[0].targets[0].path == str(root)

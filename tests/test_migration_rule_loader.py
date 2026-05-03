@@ -7,7 +7,12 @@ def test_load_migration_rules_from_builtin_config() -> None:
     rules = MigrationRuleLoader().load_migration_rules()
 
     assert len(rules) >= 8
-    assert {rule.id for rule in rules} >= {"migrate_pip_cache", "migrate_chrome_cache", "migrate_edge_cache"}
+    ids = {rule.rule_id for rule in rules}
+    assert "pip_cache" in ids
+    assert "gradle_user_home" in ids
+    assert "npm_cache" in ids
+    assert "chrome_cache" in ids
+    assert "edge_cache" in ids
 
 
 def test_missing_migration_rules_file_is_created(tmp_path) -> None:

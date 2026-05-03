@@ -1,105 +1,158 @@
 rules:
-  - id: migrate_pip_cache
-    name: pip 缓存迁移
-    category: 开发工具缓存
-    enabled: true
-    source_path: "%LOCALAPPDATA%\\pip\\Cache"
-    target_base_dir: "D:\\CleanPilotCache"
-    target_subdir: "pip\\Cache"
-    risk_level: low
-    description: "将 Python pip 下载缓存从 C 盘迁移到其他磁盘。"
-    impact: "不影响已经安装的 Python 包。后续 pip 下载缓存会写入新磁盘。"
-    recommendation: "适合 Python 开发者，推荐迁移。"
-    require_admin: false
-
-  - id: migrate_npm_cache
-    name: npm 缓存迁移
-    category: 开发工具缓存
-    enabled: false
-    source_path: "%APPDATA%\\npm-cache"
-    target_base_dir: "D:\\CleanPilotCache"
-    target_subdir: "npm-cache"
-    risk_level: medium
-    description: "将 npm 包缓存从 C 盘迁移到其他磁盘。"
-    impact: "不影响已有项目代码，但 npm 后续安装依赖时会从新位置读写缓存。"
-    recommendation: "如果 npm 缓存占用较大，可以迁移。"
-    require_admin: false
-
-  - id: migrate_vscode_cache
-    name: VS Code Cache 迁移
-    category: 编辑器缓存
-    enabled: false
-    source_path: "%APPDATA%\\Code\\Cache"
-    target_base_dir: "D:\\CleanPilotCache"
-    target_subdir: "vscode\\Cache"
-    risk_level: medium
-    description: "将 VS Code Cache 目录从 C 盘迁移到其他磁盘。"
-    impact: "VS Code 仍可正常访问缓存，但首次迁移建议关闭 VS Code。"
-    recommendation: "迁移前请关闭 VS Code。"
-    require_admin: false
-
-  - id: migrate_vscode_cached_data
-    name: VS Code CachedData 迁移
-    category: 编辑器缓存
-    enabled: false
-    source_path: "%APPDATA%\\Code\\CachedData"
-    target_base_dir: "D:\\CleanPilotCache"
-    target_subdir: "vscode\\CachedData"
-    risk_level: medium
-    description: "将 VS Code CachedData 目录迁移到其他磁盘。"
-    impact: "可能影响 VS Code 首次启动速度，缓存会继续在新磁盘生成。"
-    recommendation: "迁移前请关闭 VS Code。"
-    require_admin: false
-
-  - id: migrate_cursor_cache
-    name: Cursor Cache 迁移
-    category: 编辑器缓存
-    enabled: false
-    source_path: "%APPDATA%\\Cursor\\Cache"
-    target_base_dir: "D:\\CleanPilotCache"
-    target_subdir: "cursor\\Cache"
-    risk_level: medium
-    description: "将 Cursor Cache 目录从 C 盘迁移到其他磁盘。"
-    impact: "Cursor 仍可正常访问缓存，但首次迁移建议关闭 Cursor。"
-    recommendation: "迁移前请关闭 Cursor。"
-    require_admin: false
-
-  - id: migrate_cursor_cached_data
-    name: Cursor CachedData 迁移
-    category: 编辑器缓存
-    enabled: false
-    source_path: "%APPDATA%\\Cursor\\CachedData"
-    target_base_dir: "D:\\CleanPilotCache"
-    target_subdir: "cursor\\CachedData"
-    risk_level: medium
-    description: "将 Cursor CachedData 目录迁移到其他磁盘。"
-    impact: "Cursor 会继续在新磁盘读写缓存。"
-    recommendation: "迁移前请关闭 Cursor。"
-    require_admin: false
-
-  - id: migrate_chrome_cache
-    name: Chrome Cache 迁移
-    category: 浏览器缓存
-    enabled: false
-    source_path: "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Cache"
-    target_base_dir: "D:\\CleanPilotCache"
-    target_subdir: "chrome\\Default\\Cache"
-    risk_level: high
-    description: "将 Chrome 浏览器 Cache 目录迁移到其他磁盘。"
-    impact: "不迁移账号、收藏夹、历史记录，只迁移 Cache。迁移前必须关闭 Chrome。"
-    recommendation: "Chrome 缓存很大时可迁移，但建议谨慎操作。"
-    require_admin: false
-
-  - id: migrate_edge_cache
-    name: Edge Cache 迁移
-    category: 浏览器缓存
-    enabled: false
-    source_path: "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Cache"
-    target_base_dir: "D:\\CleanPilotCache"
-    target_subdir: "edge\\Default\\Cache"
-    risk_level: high
-    description: "将 Edge 浏览器 Cache 目录迁移到其他磁盘。"
-    impact: "不迁移账号、收藏夹、历史记录，只迁移 Cache。迁移前必须关闭 Edge。"
-    recommendation: "Edge 缓存很大时可迁移，但建议谨慎操作。"
-    require_admin: false
-
+- name: pip 缓存迁移
+  category: 开发工具缓存
+  risk_level: 低风险
+  enabled: false
+  source_path_template: '%LOCALAPPDATA%\pip\Cache'
+  target_relative_path: pip\Cache
+  strategy: env
+  env_name: PIP_CACHE_DIR
+  config_command: null
+  process_names:
+  - python.exe
+  - pip.exe
+  description: 将 Python pip 下载缓存从 C 盘迁移到其他磁盘。
+  impact: 不影响已安装 Python 包，后续 pip 下载缓存写入新磁盘。
+  suggestion: 迁移前关闭使用 pip 的终端与 IDE，迁移后重新打开终端使环境变量生效。
+  target_base_dir: null
+  require_admin: false
+  id: pip_cache
+- name: Gradle 缓存迁移
+  category: 开发工具缓存
+  risk_level: 中风险
+  enabled: true
+  source_path_template: '%USERPROFILE%\.gradle'
+  target_relative_path: Gradle\.gradle
+  strategy: env
+  env_name: GRADLE_USER_HOME
+  config_command: null
+  process_names:
+  - java.exe
+  - gradle.exe
+  - gradlew.bat
+  description: 将 Gradle 用户缓存目录迁移到其他磁盘。
+  impact: 不影响已完成构建产物，但后续构建缓存和 wrapper 会写入新磁盘。
+  suggestion: 关闭所有 Gradle/Android Studio 相关进程后再迁移。
+  target_base_dir: null
+  require_admin: false
+  id: gradle_user_home
+- name: npm 缓存迁移
+  category: 开发工具缓存
+  risk_level: 中风险
+  enabled: false
+  source_path_template: '%LOCALAPPDATA%\npm-cache'
+  target_relative_path: npm-cache
+  strategy: command
+  env_name: null
+  config_command: npm config set cache "{target_path}" --global
+  process_names:
+  - node.exe
+  - npm.exe
+  description: 将 npm 下载缓存迁移到其他磁盘。
+  impact: 不影响已安装 node_modules，后续 npm 下载缓存写入新磁盘。
+  suggestion: 确保已安装 Node.js 与 npm，并在迁移前关闭相关进程。
+  target_base_dir: null
+  require_admin: false
+  id: npm_cache
+- name: VS Code Cache
+  category: 编辑器缓存
+  risk_level: 中风险
+  enabled: false
+  source_path_template: '%APPDATA%\Code\Cache'
+  target_relative_path: vscode\Cache
+  strategy: junction
+  env_name: null
+  config_command: null
+  process_names:
+  - Code.exe
+  description: 将 VS Code Cache 目录从 C 盘迁移到其他磁盘。
+  impact: 可能影响首次打开速度，迁移前须关闭 VS Code。
+  suggestion: 默认关闭，确认无其他 Code 实例后再启用。
+  target_base_dir: null
+  require_admin: false
+  id: vscode_cache
+- name: VS Code CachedData
+  category: 编辑器缓存
+  risk_level: 中风险
+  enabled: false
+  source_path_template: '%APPDATA%\Code\CachedData'
+  target_relative_path: vscode\CachedData
+  strategy: junction
+  env_name: null
+  config_command: null
+  process_names:
+  - Code.exe
+  description: 将 VS Code CachedData 迁移到其他磁盘。
+  impact: 缓存将在新磁盘生成。
+  suggestion: 迁移前关闭 VS Code。
+  target_base_dir: null
+  require_admin: false
+  id: vscode_cached_data
+- name: Cursor Cache
+  category: 编辑器缓存
+  risk_level: 中风险
+  enabled: false
+  source_path_template: '%APPDATA%\Cursor\Cache'
+  target_relative_path: cursor\Cache
+  strategy: junction
+  env_name: null
+  config_command: null
+  process_names:
+  - Cursor.exe
+  description: 将 Cursor Cache 目录迁移到其他磁盘。
+  impact: 迁移前须关闭 Cursor。
+  suggestion: 默认关闭，谨慎启用。
+  target_base_dir: null
+  require_admin: false
+  id: cursor_cache
+- name: Cursor CachedData
+  category: 编辑器缓存
+  risk_level: 中风险
+  enabled: false
+  source_path_template: '%APPDATA%\Cursor\CachedData'
+  target_relative_path: cursor\CachedData
+  strategy: junction
+  env_name: null
+  config_command: null
+  process_names:
+  - Cursor.exe
+  description: 将 Cursor CachedData 迁移到其他磁盘。
+  impact: 缓存将在新磁盘生成。
+  suggestion: 迁移前关闭 Cursor。
+  target_base_dir: null
+  require_admin: false
+  id: cursor_cached_data
+- name: Chrome Cache
+  category: 浏览器缓存
+  risk_level: 高风险
+  enabled: false
+  source_path_template: '%LOCALAPPDATA%\Google\Chrome\User Data\Default\Cache'
+  target_relative_path: chrome\Default\Cache
+  strategy: detect_only
+  env_name: null
+  config_command: null
+  process_names:
+  - chrome.exe
+  description: 检测 Chrome 默认配置下缓存目录大小（默认不允许迁移）。
+  impact: 浏览器缓存迁移风险极高，可能导致配置异常。
+  suggestion: 仅用于评估占用；若需迁移请使用浏览器自带机制或专业工具。
+  target_base_dir: null
+  require_admin: false
+  id: chrome_cache
+- name: Edge Cache
+  category: 浏览器缓存
+  risk_level: 高风险
+  enabled: false
+  source_path_template: '%LOCALAPPDATA%\Microsoft\Edge\User Data\Default\Cache'
+  target_relative_path: edge\Default\Cache
+  strategy: detect_only
+  env_name: null
+  config_command: null
+  process_names:
+  - msedge.exe
+  description: 检测 Edge 默认配置下缓存目录大小（默认不允许迁移）。
+  impact: 浏览器缓存迁移风险极高。
+  suggestion: 仅用于评估占用。
+  target_base_dir: null
+  require_admin: false
+  id: edge_cache

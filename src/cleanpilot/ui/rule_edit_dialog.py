@@ -66,6 +66,19 @@ class RuleEditDialog(QDialog):
 
         self.delete_empty_dirs_check = QCheckBox("删除空目录")
         self.delete_empty_dirs_check.setChecked(rule.delete_empty_dirs if rule else True)
+
+        self.delete_target_combo = QComboBox()
+        self.delete_target_combo.addItem("删除目录内容", "contents")
+        self.delete_target_combo.addItem("删除整个目录", "directory")
+        target_index = self.delete_target_combo.findData(rule.delete_target if rule else "contents")
+        self.delete_target_combo.setCurrentIndex(target_index if target_index >= 0 else 0)
+
+        self.delete_mode_combo = QComboBox()
+        self.delete_mode_combo.addItem("移至回收站", "recycle_bin")
+        self.delete_mode_combo.addItem("永久删除", "permanent")
+        mode_index = self.delete_mode_combo.findData(rule.delete_mode if rule else "recycle_bin")
+        self.delete_mode_combo.setCurrentIndex(mode_index if mode_index >= 0 else 0)
+
         self.require_admin_check = QCheckBox("需要管理员权限")
         self.require_admin_check.setChecked(rule.require_admin if rule else False)
 
@@ -89,6 +102,8 @@ class RuleEditDialog(QDialog):
         form.addRow("排除规则", self.exclude_patterns_edit)
         form.addRow("只清理多少天以前", self.older_than_spin)
         form.addRow("删除空目录", self.delete_empty_dirs_check)
+        form.addRow("删除目标", self.delete_target_combo)
+        form.addRow("删除方式", self.delete_mode_combo)
         form.addRow("管理员权限", self.require_admin_check)
         form.addRow("描述", self.description_edit)
         form.addRow("影响", self.impact_edit)
@@ -176,6 +191,8 @@ class RuleEditDialog(QDialog):
             exclude_patterns=exclude_patterns,
             older_than_days=self.older_than_spin.value(),
             delete_empty_dirs=self.delete_empty_dirs_check.isChecked(),
+            delete_target=self.delete_target_combo.currentData() or "contents",  # type: ignore[arg-type]
+            delete_mode=self.delete_mode_combo.currentData() or "recycle_bin",  # type: ignore[arg-type]
             require_admin=self.require_admin_check.isChecked(),
             description=self.description_edit.toPlainText().strip() or DEFAULT_DESCRIPTION,
             impact=self.impact_edit.toPlainText().strip() or DEFAULT_IMPACT,

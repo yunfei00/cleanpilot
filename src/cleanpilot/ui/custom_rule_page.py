@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from cleanpilot.core.models import CleanRule
+from cleanpilot.core.models import CleanRule, delete_mode_label, delete_target_label
 from cleanpilot.core.rule_loader import save_user_rules
 from cleanpilot.core.rule_utils import current_timestamp, generate_custom_rule_id
 from cleanpilot.ui.rule_edit_dialog import RuleEditDialog
@@ -92,8 +92,10 @@ class CustomRulePage(QWidget):
         filter_layout.addWidget(QLabel("风险"))
         filter_layout.addWidget(self.risk_filter, 1)
 
-        self.table = QTableWidget(0, 7)
-        self.table.setHorizontalHeaderLabels(["启用", "规则名称", "分类", "风险等级", "路径", "是否递归", "修改时间"])
+        self.table = QTableWidget(0, 9)
+        self.table.setHorizontalHeaderLabels(
+            ["启用", "规则名称", "分类", "风险等级", "删除目标", "删除方式", "路径", "是否递归", "修改时间"]
+        )
         self._configure_table()
 
         self.detail_text = QTextEdit()
@@ -149,9 +151,11 @@ class CustomRulePage(QWidget):
             self.table.setItem(row, 1, table_item(rule.name))
             self.table.setItem(row, 2, table_item(rule.category))
             self.table.setItem(row, 3, table_item(risk_label(rule.risk_level), align=Qt.AlignmentFlag.AlignCenter))
-            self.table.setItem(row, 4, table_item(paths))
-            self.table.setItem(row, 5, table_item("是" if rule.recursive else "否", align=Qt.AlignmentFlag.AlignCenter))
-            self.table.setItem(row, 6, table_item(rule.updated_at or ""))
+            self.table.setItem(row, 4, table_item(delete_target_label(rule.delete_target), align=Qt.AlignmentFlag.AlignCenter))
+            self.table.setItem(row, 5, table_item(delete_mode_label(rule.delete_mode), align=Qt.AlignmentFlag.AlignCenter))
+            self.table.setItem(row, 6, table_item(paths))
+            self.table.setItem(row, 7, table_item("是" if rule.recursive else "否", align=Qt.AlignmentFlag.AlignCenter))
+            self.table.setItem(row, 8, table_item(rule.updated_at or ""))
         self._apply_column_widths()
 
         if self.display_rules:
@@ -222,6 +226,8 @@ class CustomRulePage(QWidget):
             exclude_patterns=["*.lock"],
             older_than_days=0,
             delete_empty_dirs=True,
+            delete_target="contents",
+            delete_mode="recycle_bin",
             require_admin=False,
             description="清理 Python 项目中的缓存、测试缓存、类型检查缓存和打包产物。",
             impact="不会影响源码，但下次运行、测试或打包时会重新生成。",
@@ -253,9 +259,11 @@ class CustomRulePage(QWidget):
         self.table.setColumnWidth(1, 220)
         self.table.setColumnWidth(2, 130)
         self.table.setColumnWidth(3, 80)
-        self.table.setColumnWidth(5, 80)
-        self.table.setColumnWidth(6, 150)
-        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        self.table.setColumnWidth(4, 88)
+        self.table.setColumnWidth(5, 88)
+        self.table.setColumnWidth(7, 80)
+        self.table.setColumnWidth(8, 150)
+        header.setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)
 
     def _on_enabled_toggled(self, rule_id: str, checked: bool) -> None:
         rule = next((item for item in self.rules if item.id == rule_id), None)
@@ -339,6 +347,8 @@ class CustomRulePage(QWidget):
                 rule.name,
                 rule.category,
                 rule.risk_level,
+                rule.delete_target,
+                rule.delete_mode,
                 " ".join(rule.paths),
                 rule.description,
                 rule.impact,
@@ -354,12 +364,19 @@ class CustomRulePage(QWidget):
             return
         self.detail_text.setPlainText(
             "\n".join(
-                [
+                self._detail_lines(rule)
+            )
+        )
+
+    def _detail_lines(self, rule: CleanRule) -> list[str]:
+        lines = [
                     f"规则 ID：{rule.id}",
                     f"规则名称：{rule.name}",
                     f"分类：{rule.category}",
                     f"风险等级：{risk_label(rule.risk_level)}",
                     f"路径：{'; '.join(rule.paths)}",
+                    f"删除目标：{delete_target_label(rule.delete_target)}",
+                    f"删除方式：{delete_mode_label(rule.delete_mode)}",
                     f"匹配规则：{'; '.join(rule.patterns)}",
                     f"排除规则：{'; '.join(rule.exclude_patterns)}",
                     f"多少天以前：{rule.older_than_days}",
@@ -371,6 +388,16 @@ class CustomRulePage(QWidget):
                     f"影响：{rule.impact}",
                     "",
                     f"建议：{rule.recommendation}",
+        ]
+        if rule.delete_target == "directory":
+            lines.extend(
+                [
+                    "",
+                    "本规则将删除整个目录：",
+                    *[f"- {path}" for path in rule.paths],
+                    "删除后该目录本身也会消失。",
                 ]
             )
-        )
+        if rule.delete_mode == "permanent":
+            lines.extend(["", "永久删除不会进入回收站，删除后不可直接恢复。"])
+        return lines

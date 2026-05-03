@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from cleanpilot.core.cache_migrator import CacheMigrator
-from cleanpilot.core.migration_models import MigrationRule
+from cleanpilot.core.migration_models import CacheMigrationRule
+from cleanpilot.services.cache_migration_service import CacheMigrationService
 from cleanpilot.core.migration_safety import validate_migration_paths
 
 
@@ -64,22 +64,22 @@ def test_target_on_c_drive_warns(tmp_path) -> None:
 
 
 def test_missing_source_is_plan_source_missing(tmp_path) -> None:
-    rule = MigrationRule(
+    rule = CacheMigrationRule(
         id="missing",
         name="missing",
         category="test",
         enabled=True,
-        source_path=str(tmp_path / "missing"),
-        target_base_dir=str(tmp_path / "target"),
-        target_subdir="cache",
-        risk_level="low",
+        source_path_template=str(tmp_path / "missing"),
+        target_relative_path="cache",
+        strategy="junction",
+        risk_level="低风险",
         description="desc",
         impact="impact",
-        recommendation="rec",
+        suggestion="rec",
     )
 
-    plan = CacheMigrator().build_plan(rule)
+    result = CacheMigrationService().check_rule(rule, str(tmp_path / "target"))
 
-    assert not plan.source_exists
-    assert not plan.can_migrate
-    assert any("源路径当前不存在" in warning for warning in plan.warnings)
+    assert not result.source_exists
+    assert not result.can_migrate
+    assert result.status == "source_missing"

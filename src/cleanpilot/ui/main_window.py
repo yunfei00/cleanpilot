@@ -12,8 +12,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from cleanpilot.core.models import CleanSummary, ScanSummary
+from cleanpilot.core.models import CleanSummary, ScanRuleResult, ScanSummary, delete_mode_label
 from cleanpilot.core.rule_loader import load_all_rules
+from cleanpilot.core.size_utils import format_bytes
 from cleanpilot.storage.history_repository import HistoryRepository
 from cleanpilot.storage.migration_history_repository import MigrationHistoryRepository
 from cleanpilot.ui.cache_migration_page import CacheMigrationPage
@@ -170,13 +171,19 @@ class MainWindow(QMainWindow):
             if answer != QMessageBox.Yes:
                 return
 
+        if not self._confirm_directory_deletions(self.last_scan_summary):
+            return
+
         self.statusBar().showMessage("正在清理")
+        self.dashboard_page.set_scan_progress(0)
+        self.dashboard_page.progress_bar.setFormat("清理进度：%p%")
         self.dashboard_page.set_running(True, allow_cancel=False)
         self.dashboard_page.append_log("准备开始清理")
         self._thread = QThread()
         self._worker = CleanWorker(self.last_scan_summary)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
+        self._worker.progress_changed.connect(self.dashboard_page.set_scan_progress)
         self._worker.message_changed.connect(self.dashboard_page.append_log)
         self._worker.finished.connect(self._on_clean_finished)
         self._worker.failed.connect(self._on_worker_failed)
@@ -193,6 +200,7 @@ class MainWindow(QMainWindow):
             f"清理完成：成功 {summary.deleted_files}，失败 {summary.failed_files}"
         )
         self.statusBar().showMessage("清理完成")
+        self.dashboard_page.progress_bar.setFormat("扫描进度：%p%")
         self.last_scan_summary = None
         self.stack.setCurrentWidget(self.history_page)
         self.nav.setCurrentRow(5)
@@ -200,7 +208,62 @@ class MainWindow(QMainWindow):
     def _on_worker_failed(self, message: str) -> None:
         self.dashboard_page.append_log(f"任务失败：{message}")
         self.statusBar().showMessage("任务失败")
+        self.dashboard_page.progress_bar.setFormat("扫描进度：%p%")
         QMessageBox.critical(self, "任务失败", message)
+
+    def _confirm_directory_deletions(self, summary: ScanSummary) -> bool:
+        directory_rules = [result for result in summary.rule_results if result.delete_target == "directory"]
+        if not directory_rules:
+            return True
+
+        lines = ["以下规则将删除整个目录："]
+        has_permanent = False
+        for result in directory_rules:
+            has_permanent = has_permanent or result.delete_mode == "permanent"
+            targets = result.targets or self._fallback_targets_for_confirmation(result)
+            for target in targets:
+                path = getattr(target, "path", None) or target["path"]
+                size = getattr(target, "size", None)
+                if size is None:
+                    size = target["size"]
+                file_count = getattr(target, "file_count", None)
+                if file_count is None:
+                    file_count = target["file_count"]
+                lines.extend(
+                    [
+                        "",
+                        f"规则：{result.rule_name}",
+                        f"路径：{path}",
+                        f"大小：{format_bytes(int(size))}",
+                        f"文件数量：{file_count}",
+                        f"是否进入回收站：{'否' if result.delete_mode == 'permanent' else '是'}（{delete_mode_label(result.delete_mode)}）",
+                    ]
+                )
+
+        if has_permanent:
+            lines.extend(["", "永久删除不会进入回收站，删除后不可直接恢复。"])
+        lines.append("")
+        lines.append("确认继续清理吗？")
+
+        answer = QMessageBox.warning(
+            self,
+            "确认目录级清理",
+            "\n".join(lines),
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        return answer == QMessageBox.Yes
+
+    @staticmethod
+    def _fallback_targets_for_confirmation(result: ScanRuleResult) -> list[dict[str, object]]:
+        return [
+            {
+                "path": path,
+                "size": result.total_bytes,
+                "file_count": result.file_count,
+            }
+            for path in result.root_paths
+        ]
 
     def _cleanup_thread(self) -> None:
         self.dashboard_page.set_running(False)

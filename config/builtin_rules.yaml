@@ -11,6 +11,8 @@ rules:
       - '*.lock'
     older_than_days: 0
     delete_empty_dirs: true
+    delete_target: contents
+    delete_mode: recycle_bin
     require_admin: false
     risk_level: low
     enabled: true
@@ -30,6 +32,8 @@ rules:
       - '*.lock'
     older_than_days: 0
     delete_empty_dirs: true
+    delete_target: contents
+    delete_mode: recycle_bin
     require_admin: false
     risk_level: medium
     enabled: false
@@ -50,6 +54,8 @@ rules:
       - '*.lock'
     older_than_days: 0
     delete_empty_dirs: true
+    delete_target: contents
+    delete_mode: recycle_bin
     require_admin: false
     risk_level: low
     enabled: true
@@ -69,6 +75,8 @@ rules:
       - '*.lock'
     older_than_days: 0
     delete_empty_dirs: true
+    delete_target: contents
+    delete_mode: recycle_bin
     require_admin: false
     risk_level: low
     enabled: true
@@ -90,6 +98,8 @@ rules:
       - '*.lock'
     older_than_days: 0
     delete_empty_dirs: true
+    delete_target: contents
+    delete_mode: recycle_bin
     require_admin: false
     risk_level: medium
     enabled: false
@@ -111,6 +121,8 @@ rules:
       - '*.lock'
     older_than_days: 0
     delete_empty_dirs: true
+    delete_target: contents
+    delete_mode: recycle_bin
     require_admin: false
     risk_level: medium
     enabled: false
@@ -130,6 +142,8 @@ rules:
       - '*.lock'
     older_than_days: 0
     delete_empty_dirs: true
+    delete_target: contents
+    delete_mode: recycle_bin
     require_admin: false
     risk_level: medium
     enabled: false
@@ -149,10 +163,11 @@ rules:
       - '*.lock'
     older_than_days: 0
     delete_empty_dirs: true
+    delete_target: contents
+    delete_mode: recycle_bin
     require_admin: false
     risk_level: medium
     enabled: false
     description: 清理 Edge 浏览器网页缓存。
     impact: 不删除收藏夹和账号信息，但部分网页首次加载会变慢。
     recommendation: 谨慎清理，默认不启用。
-

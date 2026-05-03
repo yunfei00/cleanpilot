@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject, Signal, Slot
 
-from cleanpilot.core.cache_migrator import CacheMigrator
-from cleanpilot.core.migration_models import MigrationPlan, MigrationRule
+from cleanpilot.core.migration_models import CacheMigrationCheckResult, CacheMigrationRule, MigrationResult
+from cleanpilot.services.cache_migration_service import CacheMigrationService
 
 
 class MigrationWorker(QObject):
@@ -15,47 +15,47 @@ class MigrationWorker(QObject):
     def __init__(
         self,
         task_type: str,
-        rules: list[MigrationRule] | None = None,
-        rule: MigrationRule | None = None,
-        plan: MigrationPlan | None = None,
+        target_root: str,
+        rules: list[CacheMigrationRule] | None = None,
+        rule: CacheMigrationRule | None = None,
     ) -> None:
         super().__init__()
         self.task_type = task_type
+        self.target_root = target_root
         self.rules = rules or []
         self.rule = rule
-        self.plan = plan
         self._cancel_requested = False
+        self._service = CacheMigrationService()
 
     @Slot()
     def run(self) -> None:
         try:
             self.progress_changed.emit(0)
-            migrator = CacheMigrator()
             if self.task_type == "check_one":
                 if self.rule is None:
                     raise ValueError("缺少迁移规则")
                 self.message_changed.emit(f"检查迁移规则：{self.rule.name}")
-                self.finished.emit(migrator.build_plan(self.rule))
+                self.finished.emit(self._service.check_rule(self.rule, self.target_root))
             elif self.task_type == "check_all":
-                plans: list[MigrationPlan] = []
+                results: list[CacheMigrationCheckResult] = []
                 total = max(len(self.rules), 1)
                 for index, rule in enumerate(self.rules, start=1):
                     self.message_changed.emit(f"检查迁移规则：{rule.name}")
-                    plans.append(migrator.build_plan(rule))
+                    results.append(self._service.check_rule(rule, self.target_root))
                     self.progress_changed.emit(int(index / total * 100))
-                self.finished.emit(plans)
+                self.finished.emit(results)
             elif self.task_type == "migrate_one":
                 if self.rule is None:
                     raise ValueError("缺少迁移规则")
                 self.message_changed.emit(f"开始迁移：{self.rule.name}")
-                result = migrator.migrate(self.rule, cancel_checker=lambda: self._cancel_requested)
-                self.finished.emit(result)
-            elif self.task_type == "rollback_one":
-                if self.plan is None:
-                    raise ValueError("缺少迁移计划")
-                self.message_changed.emit(f"开始恢复：{self.plan.rule_name}")
-                result = migrator.rollback(self.plan)
-                self.finished.emit(result)
+                if self._cancel_requested:
+                    raise RuntimeError("迁移已取消")
+                self.finished.emit(self._service.migrate_rule(self.rule, self.target_root))
+            elif self.task_type == "restore_one":
+                if self.rule is None:
+                    raise ValueError("缺少迁移规则")
+                self.message_changed.emit(f"开始恢复：{self.rule.name}")
+                self.finished.emit(self._service.restore_rule(self.rule, self.target_root))
             else:
                 raise ValueError(f"未知迁移任务类型: {self.task_type}")
             self.progress_changed.emit(100)
