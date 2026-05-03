@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.pytest-*/
+.pytest-tmp*/
+.pytest-v*/
+.tmp/
+.runtime/
+.idea/
+*.sqlite3
+*.db
+*.egg-info/
+pytest-cache-files-*/

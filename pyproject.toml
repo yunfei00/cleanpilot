@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cleanpilot"
+version = "0.1.0"
+description = "CleanPilot - Windows disk cleanup assistant"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "PySide6>=6.7",
+    "PyYAML>=6.0",
+    "pydantic>=2.7",
+    "send2trash>=1.8",
+    "loguru>=0.7",
+]
+
+[project.scripts]
+cleanpilot = "cleanpilot.app:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+cleanpilot = ["resources/*.qss"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+

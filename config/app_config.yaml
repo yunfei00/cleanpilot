@@ -1,0 +1,5 @@
+database:
+  path: '%LOCALAPPDATA%\CleanPilot\cleanpilot.sqlite3'
+logging:
+  level: INFO
+

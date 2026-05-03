@@ -1,0 +1,140 @@
+QMainWindow {
+    background: #f4f6f8;
+    color: #1f2933;
+    font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 13px;
+}
+
+QListWidget#Navigation {
+    background: #26313f;
+    color: #dce3ea;
+    border: none;
+    padding: 12px 0;
+}
+
+QListWidget#Navigation::item {
+    min-height: 42px;
+    padding-left: 18px;
+    border-left: 3px solid transparent;
+}
+
+QListWidget#Navigation::item:selected {
+    background: #344456;
+    color: #ffffff;
+    border-left: 3px solid #4d8fd9;
+}
+
+QWidget#StatCard {
+    background: #ffffff;
+    border: 1px solid #d8dee6;
+    border-radius: 6px;
+}
+
+QLabel#StatCardTitle {
+    color: #64748b;
+    font-size: 12px;
+}
+
+QLabel#StatCardValue {
+    color: #111827;
+    font-size: 22px;
+    font-weight: 700;
+}
+
+QLabel#SectionTitle {
+    font-size: 17px;
+    font-weight: 700;
+    color: #172033;
+}
+
+QPushButton {
+    background: #eef2f7;
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    padding: 8px 14px;
+    color: #1f2937;
+}
+
+QPushButton:hover {
+    background: #e2e8f0;
+}
+
+QPushButton:disabled {
+    color: #94a3b8;
+    background: #f1f5f9;
+}
+
+QPushButton#PrimaryButton {
+    background: #2563eb;
+    border-color: #1d4ed8;
+    color: #ffffff;
+    font-weight: 600;
+}
+
+QPushButton#PrimaryButton:hover {
+    background: #1d4ed8;
+}
+
+QPushButton#DangerButton {
+    background: #d97706;
+    border-color: #b45309;
+    color: #ffffff;
+    font-weight: 600;
+}
+
+QPushButton#DangerButton:hover {
+    background: #b45309;
+}
+
+QTableWidget {
+    background: #ffffff;
+    alternate-background-color: #f8fafc;
+    border: 1px solid #d8dee6;
+    gridline-color: #e2e8f0;
+    selection-background-color: #dbeafe;
+    selection-color: #111827;
+}
+
+QTableWidget::item {
+    padding: 4px 8px;
+}
+
+QHeaderView::section {
+    background: #eef2f7;
+    color: #334155;
+    border: none;
+    border-right: 1px solid #d8dee6;
+    padding: 8px;
+    font-weight: 600;
+}
+
+QCheckBox#tableCheckBox::indicator {
+    width: 18px;
+    height: 18px;
+    border: 1px solid #607d8b;
+    border-radius: 4px;
+    background: #ffffff;
+}
+
+QCheckBox#tableCheckBox::indicator:hover {
+    border: 1px solid #1976d2;
+}
+
+QCheckBox#tableCheckBox::indicator:checked {
+    image: none;
+    background-color: #1976d2;
+    border: 1px solid #1976d2;
+}
+
+QTextEdit {
+    background: #ffffff;
+    border: 1px solid #d8dee6;
+    border-radius: 5px;
+    padding: 8px;
+    color: #1f2937;
+}
+
+QStatusBar {
+    background: #edf2f7;
+    color: #334155;
+}

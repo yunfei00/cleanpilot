@@ -1,0 +1,27 @@
+rules:
+- id: custom_20260503_105628_2d45
+  name: Python 项目缓存
+  category: 开发项目缓存
+  enabled: true
+  risk_level: low
+  paths:
+  - D:\code_2026
+  recursive: true
+  patterns:
+  - __pycache__
+  - .pytest_cache
+  - .mypy_cache
+  - .ruff_cache
+  - build
+  - dist
+  - '*.egg-info'
+  exclude_patterns:
+  - '*.lock'
+  older_than_days: 0
+  delete_empty_dirs: true
+  require_admin: false
+  description: 清理 Python 项目中的缓存、测试缓存、类型检查缓存和打包产物。
+  impact: 不会影响源码，但下次运行、测试或打包时会重新生成。
+  recommendation: 适合 Python 开发者定期清理。
+  source: user
+  updated_at: '2026-05-03 10:56:28'
