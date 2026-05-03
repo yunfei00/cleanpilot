@@ -9,8 +9,10 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
+    QScrollArea,
     QSpinBox,
     QVBoxLayout,
+    QWidget,
 )
 
 from cleanpilot.core.models import CleanRule
@@ -37,6 +39,7 @@ class RuleEditDialog(QDialog):
 
         self.setWindowTitle("编辑自定义规则" if rule else "新增自定义规则")
         self.resize(620, 720)
+        self.setMinimumSize(560, 520)
 
         self.name_edit = QLineEdit(rule.name if rule else "")
         self.category_edit = QLineEdit(rule.category if rule else "自定义规则")
@@ -113,8 +116,16 @@ class RuleEditDialog(QDialog):
         self.button_box.accepted.connect(self.accept)
         self.button_box.rejected.connect(self.reject)
 
+        form_container = QWidget()
+        form_container.setLayout(form)
+
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll_area.setWidget(form_container)
+
         layout = QVBoxLayout(self)
-        layout.addLayout(form)
+        layout.addWidget(scroll_area, 1)
         layout.addWidget(self.button_box)
 
     def _set_text_edit_heights(self) -> None:
