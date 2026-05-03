@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, QTimer, Signal
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -34,7 +34,7 @@ from cleanpilot.services.cache_migration_service import CacheMigrationService
 from cleanpilot.storage.migration_history_repository import MigrationHistoryRepository
 from cleanpilot.storage.migration_records_repository import MigrationRecordsRepository
 from cleanpilot.ui.widgets.risk_badge import risk_label
-from cleanpilot.workers.migration_worker import MigrationWorker, NpmCacheWorker
+from cleanpilot.workers.migration_worker import MigrationWorker
 
 
 class CacheMigrationPage(QWidget):
@@ -51,9 +51,6 @@ class CacheMigrationPage(QWidget):
         self._populating_table = False
         self._thread: QThread | None = None
         self._worker: MigrationWorker | None = None
-        self._npm_thread: QThread | None = None
-        self._npm_worker: NpmCacheWorker | None = None
-        self._npm_available = False
 
         self.notice_label = QLabel(
             "缓存迁移支持环境变量、命令配置与目录联接等方式。迁移前请关闭相关软件。"
@@ -61,8 +58,6 @@ class CacheMigrationPage(QWidget):
         )
         self.notice_label.setWordWrap(True)
         self.notice_label.setObjectName("NoticeLabel")
-
-        self.npm_group = self._build_npm_group()
 
         self.target_root_edit = QLineEdit(r"D:\CleanPilotCache")
         self.choose_button = QPushButton("选择目录")
@@ -170,7 +165,6 @@ class CacheMigrationPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 20, 20, 20)
         layout.setSpacing(12)
-        layout.addWidget(self.npm_group)
         layout.addWidget(self.notice_label)
         layout.addLayout(target_layout)
         layout.addLayout(button_layout)
@@ -190,224 +184,6 @@ class CacheMigrationPage(QWidget):
         self.delete_backup_btn.clicked.connect(self.delete_migration_backup_clicked)
 
         self.refresh_table()
-        QTimer.singleShot(0, self.detect_npm_cache)
-
-    def _build_npm_group(self) -> QGroupBox:
-        group = QGroupBox("npm 缓存路径")
-        layout = QVBoxLayout(group)
-
-        desc = QLabel(
-            "npm 缓存用于保存 npm install / npx 下载过的包文件。删除后不会影响 Node.js、npm 或项目源码，"
-            "但下次安装依赖会重新下载。建议将缓存路径配置到非 C 盘。"
-        )
-        desc.setWordWrap(True)
-        layout.addWidget(desc)
-
-        self.npm_current_label = QLabel("—")
-        self.npm_current_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.npm_target_edit = QLineEdit(r"D:\DevCache\npm-cache")
-        self.npm_status_label = QLabel("尚未检测")
-        self.npm_status_label.setWordWrap(True)
-        self.npm_old_dirs_text = QTextEdit()
-        self.npm_old_dirs_text.setReadOnly(True)
-        self.npm_old_dirs_text.setMaximumHeight(84)
-        self.npm_old_dirs_text.setPlaceholderText("旧 npm-cache 目录列表")
-
-        form = QFormLayout()
-        form.addRow("当前 npm 缓存路径：", self.npm_current_label)
-        form.addRow("推荐新路径：", QLabel(r"D:\DevCache\npm-cache"))
-        form.addRow("目标路径：", self.npm_target_edit)
-        form.addRow("状态信息：", self.npm_status_label)
-        form.addRow("旧缓存目录：", self.npm_old_dirs_text)
-        layout.addLayout(form)
-
-        self.npm_detect_btn = QPushButton("检测当前配置")
-        self.npm_choose_btn = QPushButton("选择目标路径")
-        self.npm_apply_btn = QPushButton("应用配置")
-        self.npm_verify_btn = QPushButton("验证配置")
-        self.npm_clean_old_btn = QPushButton("清理旧缓存")
-        self.npm_open_target_btn = QPushButton("打开目标目录")
-
-        buttons = QHBoxLayout()
-        for btn in (
-            self.npm_detect_btn,
-            self.npm_choose_btn,
-            self.npm_apply_btn,
-            self.npm_verify_btn,
-            self.npm_clean_old_btn,
-            self.npm_open_target_btn,
-        ):
-            buttons.addWidget(btn)
-        buttons.addStretch(1)
-        layout.addLayout(buttons)
-
-        self.npm_detect_btn.clicked.connect(self.detect_npm_cache)
-        self.npm_choose_btn.clicked.connect(self.choose_npm_target)
-        self.npm_apply_btn.clicked.connect(self.apply_npm_config)
-        self.npm_verify_btn.clicked.connect(self.verify_npm_config)
-        self.npm_clean_old_btn.clicked.connect(self.clean_old_npm_cache)
-        self.npm_open_target_btn.clicked.connect(self.open_npm_target)
-        return group
-
-    def npm_target_path(self) -> str:
-        return self.npm_target_edit.text().strip()
-
-    def detect_npm_cache(self) -> None:
-        self._start_npm_worker("npm_detect")
-
-    def choose_npm_target(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "选择 npm cache 目标目录", self.npm_target_path())
-        if path:
-            self.npm_target_edit.setText(path)
-
-    def apply_npm_config(self) -> None:
-        target = self.npm_target_path()
-        if not target:
-            QMessageBox.information(self, "目标路径为空", "请先填写 npm cache 目标路径。")
-            return
-        if Path(target).drive.casefold() == "c:":
-            answer = QMessageBox.warning(
-                self,
-                "目标仍在 C 盘",
-                "不建议继续放在 C 盘。是否仍要应用该路径？",
-                QMessageBox.Yes | QMessageBox.No,
-                QMessageBox.No,
-            )
-            if answer != QMessageBox.Yes:
-                return
-        self._start_npm_worker("npm_apply", target)
-
-    def verify_npm_config(self) -> None:
-        target = self.npm_target_path()
-        if not target:
-            QMessageBox.information(self, "目标路径为空", "请先填写 npm cache 目标路径。")
-            return
-        self._start_npm_worker("npm_verify", target)
-
-    def clean_old_npm_cache(self) -> None:
-        existing = [p for p in self._service.get_default_old_npm_cache_paths() if p.exists()]
-        if not existing:
-            QMessageBox.information(self, "无需清理", "旧缓存目录不存在，无需清理。")
-            self._set_npm_status("旧缓存目录不存在，无需清理。", ok=True)
-            return
-        answer = QMessageBox.warning(
-            self,
-            "确认清理旧 npm-cache",
-            "将清理以下存在的旧 npm-cache 目录（当前 npm cache 或目标路径会自动跳过）：\n\n"
-            + "\n".join(str(p) for p in existing)
-            + "\n\n不会删除 nodejs 安装目录、npm 全局命令目录或项目 node_modules。是否继续？",
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.No,
-        )
-        if answer != QMessageBox.Yes:
-            return
-        self._start_npm_worker("npm_clean_old", self.npm_target_path())
-
-    def open_npm_target(self) -> None:
-        target = self.npm_target_path()
-        if not target:
-            return
-        ok, err = self._service.open_target_path(target)
-        if not ok:
-            QMessageBox.warning(self, "无法打开", err or "打开失败。")
-
-    def _start_npm_worker(self, task_type: str, target_path: str = "") -> None:
-        if self._npm_thread is not None:
-            return
-        self._set_npm_running(True)
-        self._npm_thread = QThread()
-        self._npm_worker = NpmCacheWorker(task_type, target_path)
-        self._npm_worker.moveToThread(self._npm_thread)
-        self._npm_thread.started.connect(self._npm_worker.run)
-        self._npm_worker.message_changed.connect(self.append_log)
-        self._npm_worker.finished.connect(self._on_npm_worker_finished)
-        self._npm_worker.failed.connect(self._on_npm_worker_failed)
-        self._npm_worker.finished.connect(self._npm_thread.quit)
-        self._npm_worker.failed.connect(self._npm_thread.quit)
-        self._npm_thread.finished.connect(self._cleanup_npm_worker)
-        self._npm_thread.start()
-
-    def _on_npm_worker_finished(self, payload: object) -> None:
-        if not isinstance(payload, dict):
-            return
-        task = str(payload.get("task", ""))
-        if task == "npm_detect":
-            self._npm_available = bool(payload.get("npm_available"))
-            current = str(payload.get("current_path") or "未设置")
-            self.npm_current_label.setText(current)
-            self._render_old_npm_paths(payload.get("old_paths", []))
-            if self._npm_available:
-                self._set_npm_status(f"检测完成：当前 npm cache 为 {current}", ok=True)
-            else:
-                self._set_npm_status("未检测到 npm，可使用 .npmrc 备用配置方式。", ok=False)
-        elif task == "npm_apply":
-            ok = bool(payload.get("ok"))
-            msg = str(payload.get("message") or "")
-            self._set_npm_status(msg, ok=ok)
-            if ok:
-                target_text = str(payload.get("target_path") or self.npm_target_path())
-                if payload.get("npmrc_fallback"):
-                    self.npm_current_label.setText(f".npmrc 配置：{target_text}")
-                else:
-                    self.npm_current_label.setText(target_text)
-        elif task == "npm_verify":
-            ok = bool(payload.get("ok"))
-            msg = str(payload.get("message") or "")
-            self._set_npm_status(msg, ok=ok)
-            if payload.get("current_path"):
-                self.npm_current_label.setText(str(payload["current_path"]))
-        elif task == "npm_clean_old":
-            ok = bool(payload.get("ok"))
-            msg = str(payload.get("message") or "")
-            self._set_npm_status(msg, ok=ok)
-            self._render_old_npm_paths(payload.get("old_paths", []))
-        if payload.get("message"):
-            self.append_log(str(payload["message"]))
-
-    def _on_npm_worker_failed(self, message: str) -> None:
-        self._set_npm_status(f"任务异常：{message}", ok=False)
-        QMessageBox.critical(self, "npm 缓存任务失败", message)
-
-    def _cleanup_npm_worker(self) -> None:
-        self._set_npm_running(False)
-        if self._npm_worker is not None:
-            self._npm_worker.deleteLater()
-        if self._npm_thread is not None:
-            self._npm_thread.deleteLater()
-        self._npm_worker = None
-        self._npm_thread = None
-
-    def _set_npm_running(self, running: bool) -> None:
-        for button in (
-            self.npm_detect_btn,
-            self.npm_choose_btn,
-            self.npm_apply_btn,
-            self.npm_verify_btn,
-            self.npm_clean_old_btn,
-            self.npm_open_target_btn,
-        ):
-            button.setEnabled(not running)
-
-    def _set_npm_status(self, text: str, ok: bool | None = None) -> None:
-        self.npm_status_label.setText(text)
-        if ok is True:
-            self.npm_status_label.setStyleSheet("color: #2e7d32; font-weight: 600;")
-        elif ok is False:
-            self.npm_status_label.setStyleSheet("color: #c62828; font-weight: 600;")
-        else:
-            self.npm_status_label.setStyleSheet("")
-
-    def _render_old_npm_paths(self, raw_items: object) -> None:
-        lines: list[str] = []
-        if isinstance(raw_items, list):
-            for item in raw_items:
-                if isinstance(item, dict):
-                    path = item.get("path", "")
-                    exists = "存在" if item.get("exists") else "不存在"
-                    lines.append(f"{path} - {exists}")
-        if not lines:
-            lines = [f"{p} - {'存在' if p.exists() else '不存在'}" for p in self._service.get_default_old_npm_cache_paths()]
-        self.npm_old_dirs_text.setPlainText("\n".join(lines))
 
     def _on_target_root_changed(self, _text: str) -> None:
         self._check_results.clear()

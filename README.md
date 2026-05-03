@@ -169,7 +169,7 @@ CleanPilot 禁止直接清理以下危险根路径：
 
 ## 缓存迁移
 
-缓存迁移用于把经常使用、但长期占用 C 盘空间的缓存目录放到其他磁盘。当前实现按规则选择不同策略：pip、Gradle 等使用用户环境变量，npm 使用 npm 全局配置，VS Code / Cursor 缓存目录使用 Windows Junction，Chrome / Edge 默认仅检测占用、不执行迁移。
+缓存迁移用于把经常使用、但长期占用 C 盘空间的缓存目录放到其他磁盘。当前实现按规则选择不同策略：pip、Gradle 等使用用户环境变量，VS Code / Cursor 缓存目录使用 Windows Junction，Chrome / Edge 默认仅检测占用、不执行迁移。npm cache 建议手动配置；旧 npm-cache 目录可作为普通自定义目录清理。
 
 示例：
 
@@ -194,7 +194,6 @@ D:\CleanPilotCache\pip\Cache
 ### 迁移策略
 
 - 环境变量：复制现有缓存到目标盘，并设置用户环境变量，例如 `PIP_CACHE_DIR`、`GRADLE_USER_HOME`。迁移后需要重新打开终端或相关软件。
-- 命令配置：复制现有缓存到目标盘，并执行工具配置命令，例如 `npm config set cache ... --global`。
 - Junction：复制缓存到目标盘，将原目录移动为备份，然后在原路径创建 Windows 目录联接。
 - 仅检测：只统计占用和风险提示，不允许执行迁移。
 
@@ -215,7 +214,6 @@ mklink /J "原缓存目录" "目标缓存目录"
 
 - pip 缓存迁移
 - Gradle 缓存迁移
-- npm 缓存迁移
 - VS Code Cache 迁移
 - VS Code CachedData 迁移
 - Cursor Cache 迁移
@@ -229,7 +227,7 @@ mklink /J "原缓存目录" "目标缓存目录"
 
 ### 恢复
 
-“缓存迁移”页面提供恢复操作。环境变量策略会恢复旧环境变量；npm 策略会恢复或删除全局 cache 配置；Junction 策略会删除原路径 Junction，并从备份目录还原。恢复前同样需要关闭相关软件。
+“缓存迁移”页面提供恢复操作。环境变量策略会恢复旧环境变量；Junction 策略会删除原路径 Junction，并从备份目录还原。恢复前同样需要关闭相关软件。
 
 为避免误删，迁移不会默认清空原缓存目录或删除 Junction 备份。确认新缓存路径工作正常后，可以按清理规则清理旧缓存；Junction 规则也可以在页面中手动删除备份以释放空间。
 

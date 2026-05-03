@@ -204,6 +204,8 @@ class MigrationRuleLoader:
                 logger.warning("跳过格式错误的迁移规则项: {}", item)
                 continue
             coerced = _coerce_legacy_item(item)
+            if str(coerced.get("id") or coerced.get("rule_id")) == "npm_cache":
+                continue
             try:
                 rules.append(CacheMigrationRule.model_validate(coerced))
             except ValidationError as exc:
