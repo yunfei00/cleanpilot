@@ -188,6 +188,10 @@ class RuleEditDialog(QDialog):
 
         patterns = self._split_lines(self.patterns_edit.toPlainText()) or ["*"]
         exclude_patterns = self._split_lines(self.exclude_patterns_edit.toPlainText()) or ["*.lock"]
+        delete_target = self.delete_target_combo.currentData() or "contents"
+        delete_mode = self.delete_mode_combo.currentData() or "recycle_bin"
+        if delete_target in {"contents", "directory"}:
+            patterns = ["*"]
 
         rule_id = self.original_rule.id if self.original_rule else generate_custom_rule_id(self.existing_ids)
         return CleanRule(
@@ -202,8 +206,8 @@ class RuleEditDialog(QDialog):
             exclude_patterns=exclude_patterns,
             older_than_days=self.older_than_spin.value(),
             delete_empty_dirs=self.delete_empty_dirs_check.isChecked(),
-            delete_target=self.delete_target_combo.currentData() or "contents",  # type: ignore[arg-type]
-            delete_mode=self.delete_mode_combo.currentData() or "recycle_bin",  # type: ignore[arg-type]
+            delete_target=delete_target,  # type: ignore[arg-type]
+            delete_mode=delete_mode,  # type: ignore[arg-type]
             require_admin=self.require_admin_check.isChecked(),
             description=self.description_edit.toPlainText().strip() or DEFAULT_DESCRIPTION,
             impact=self.impact_edit.toPlainText().strip() or DEFAULT_IMPACT,

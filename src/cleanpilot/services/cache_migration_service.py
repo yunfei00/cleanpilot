@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 
 from loguru import logger
 
+from cleanpilot.core.cleaner import DiskCleaner
 from cleanpilot.core.cache_migration_types import STRATEGY_LABELS
 from cleanpilot.core.junction_utils import JunctionError, create_junction, is_junction, remove_junction
 from cleanpilot.core.migration_models import (
@@ -21,6 +23,7 @@ from cleanpilot.core.migration_models import (
     MigrationResult,
 )
 from cleanpilot.core.migration_safety import validate_migration_paths
+from cleanpilot.core.models import ScanRuleResult, ScanSummary, ScanTargetItem
 from cleanpilot.core.path_utils import expand_env_vars
 from cleanpilot.core.size_utils import format_bytes
 from cleanpilot.storage.migration_records_repository import MigrationRecordsRepository
@@ -242,6 +245,167 @@ def _paths_equal(a: str, b: str) -> bool:
 class CacheMigrationService:
     def __init__(self, records: MigrationRecordsRepository | None = None) -> None:
         self.records = records or MigrationRecordsRepository()
+
+    def is_command_available(self, command: str) -> bool:
+        return shutil.which(command) is not None
+
+    def run_command(self, args: list[str]) -> tuple[bool, str, str]:
+        if not args:
+            return False, "", "命令不能为空。"
+        creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW") else 0
+        command_args = args
+        if os.name == "nt":
+            command_args = ["cmd", "/d", "/s", "/c", subprocess.list2cmdline(args)]
+        try:
+            proc = subprocess.run(
+                command_args,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                shell=False,
+                creationflags=creationflags,
+            )
+        except FileNotFoundError as exc:
+            return False, "", f"命令不存在：{exc.filename or args[0]}"
+        except subprocess.TimeoutExpired:
+            return False, "", "命令执行超时。"
+        except Exception as exc:
+            return False, "", f"{type(exc).__name__}: {exc}"
+        return proc.returncode == 0, (proc.stdout or "").strip(), (proc.stderr or "").strip()
+
+    def get_npm_cache_path(self) -> str | None:
+        ok, out, err = self.run_command(["npm", "config", "get", "cache"])
+        if not ok:
+            logger.warning("npm config get cache 失败: {}", err)
+            return None
+        val = out.strip().strip('"')
+        if not val or val.lower() in {"undefined", "null"}:
+            return None
+        return str(Path(val).expanduser().resolve(strict=False))
+
+    def set_npm_cache_path(self, target_path: str) -> tuple[bool, str]:
+        target = Path(target_path).expanduser().resolve(strict=False)
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            return False, f"创建目标目录失败：{exc}"
+        ok, out, err = self.run_command(["npm", "config", "set", "cache", str(target), "--global"])
+        if not ok:
+            return False, err or out or "npm config set cache 执行失败。"
+        return True, out or f"已配置 npm cache：{target}"
+
+    def verify_npm_cache_path(self, target_path: str) -> tuple[bool, str]:
+        current = self.get_npm_cache_path()
+        if current is None:
+            return False, "无法读取 npm 当前 cache 路径。"
+        expected = str(Path(target_path).expanduser().resolve(strict=False))
+        if _paths_equal(current, expected):
+            return True, f"验证成功：npm cache = {current}"
+        return False, f"验证失败：当前为 {current}，预期为 {expected}"
+
+    def get_default_old_npm_cache_paths(self) -> list[Path]:
+        home = Path.home()
+        return [
+            home / "AppData" / "Local" / "npm-cache",
+            home / "AppData" / "Roaming" / "npm-cache",
+        ]
+
+    def get_user_npmrc_path(self) -> Path:
+        return Path.home() / ".npmrc"
+
+    def set_npm_cache_by_npmrc(self, target_path: str) -> tuple[bool, str]:
+        target = Path(target_path).expanduser().resolve(strict=False)
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            return False, f"创建目标目录失败：{exc}"
+
+        npmrc = self.get_user_npmrc_path()
+        try:
+            lines = npmrc.read_text(encoding="utf-8").splitlines() if npmrc.exists() else []
+            cache_line = f"cache={target}"
+            replaced = False
+            output: list[str] = []
+            for line in lines:
+                if re.match(r"^\s*cache\s*=", line):
+                    if not replaced:
+                        output.append(cache_line)
+                        replaced = True
+                    continue
+                output.append(line)
+            if not replaced:
+                output.append(cache_line)
+            npmrc.write_text("\n".join(output) + "\n", encoding="utf-8")
+        except OSError as exc:
+            return False, f"写入 .npmrc 失败：{exc}"
+        return True, f"已写入用户 .npmrc：{npmrc}"
+
+    def delete_directory(self, path: Path) -> tuple[bool, str]:
+        target = path.expanduser().resolve(strict=False)
+        ok, reason = self._validate_old_npm_cache_path(target)
+        if not ok:
+            return False, reason
+        file_count, total_size = _measure_directory(target)
+        summary = ScanSummary(
+            total_files=file_count,
+            total_bytes=total_size,
+            rule_results=[
+                ScanRuleResult(
+                    rule_id="npm_cache_old_cleanup",
+                    rule_name="旧 npm-cache 清理",
+                    risk_level="medium",
+                    delete_target="directory",
+                    delete_mode="permanent",
+                    file_count=file_count,
+                    total_bytes=total_size,
+                    status="ok",
+                    root_paths=[str(target)],
+                    targets=[
+                        ScanTargetItem(
+                            rule_id="npm_cache_old_cleanup",
+                            rule_name="旧 npm-cache 清理",
+                            risk_level="medium",
+                            path=str(target),
+                            size=total_size,
+                            file_count=file_count,
+                            delete_target="directory",
+                            delete_mode="permanent",
+                            is_link=is_junction(target),
+                        )
+                    ],
+                )
+            ],
+        )
+        clean_summary = DiskCleaner().clean_scan_summary(summary)
+        if clean_summary.failed_files:
+            errors = [r.error_message for r in clean_summary.file_results if r.error_message]
+            return False, "；".join(errors) or "删除失败。"
+        return True, f"已删除旧 npm-cache：{target}（{file_count} 个文件，约 {format_bytes(total_size)}）"
+
+    def _validate_old_npm_cache_path(self, path: Path) -> tuple[bool, str]:
+        if not path.exists():
+            return False, "旧缓存目录不存在，无需清理。"
+        if not path.is_dir():
+            return False, "路径不是目录。"
+        key = str(path).replace("/", "\\").casefold()
+        if "\\node_modules" in key or key.endswith("\\node_modules"):
+            return False, "拒绝删除项目 node_modules。"
+        forbidden_roots = [
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")),
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")),
+        ]
+        for root in forbidden_roots:
+            try:
+                path.relative_to(root)
+                return False, "拒绝删除 Program Files 下的目录。"
+            except ValueError:
+                pass
+        if path.name.casefold() != "npm-cache":
+            return False, "仅允许清理名为 npm-cache 的旧缓存目录。"
+        roaming_npm = Path.home() / "AppData" / "Roaming" / "npm"
+        if _paths_equal(str(path), str(roaming_npm)):
+            return False, "拒绝删除 npm 全局命令目录。"
+        return True, "路径检查通过。"
 
     def resolve_paths(self, rule: CacheMigrationRule, target_root: str) -> tuple[Path, Path]:
         return _target_paths(rule, target_root)
