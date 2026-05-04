@@ -190,7 +190,7 @@ class RuleEditDialog(QDialog):
         exclude_patterns = self._split_lines(self.exclude_patterns_edit.toPlainText()) or ["*.lock"]
         delete_target = self.delete_target_combo.currentData() or "contents"
         delete_mode = self.delete_mode_combo.currentData() or "recycle_bin"
-        if delete_target in {"contents", "directory"}:
+        if delete_target == "directory":
             patterns = ["*"]
 
         rule_id = self.original_rule.id if self.original_rule else generate_custom_rule_id(self.existing_ids)

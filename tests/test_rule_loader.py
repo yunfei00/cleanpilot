@@ -98,9 +98,9 @@ def test_load_all_rules_returns_builtin_and_user(tmp_path) -> None:
     assert [rule.id for rule in rules] == ["builtin_test", "custom_test"]
 
 
-def test_user_rule_id_conflicting_with_builtin_is_skipped(tmp_path) -> None:
+def test_user_rule_id_conflicting_with_builtin_overrides_builtin(tmp_path) -> None:
     builtin_rule = make_rule(rule_id="same_id", source="builtin")
-    user_rule = make_rule(rule_id="same_id", source="user")
+    user_rule = make_rule(rule_id="same_id", source="user").model_copy(update={"name": "override"})
     (tmp_path / "builtin_rules.yaml").write_text(
         yaml.safe_dump({"rules": [builtin_rule.model_dump(mode="json")]}, allow_unicode=True, sort_keys=False),
         encoding="utf-8",
@@ -110,4 +110,37 @@ def test_user_rule_id_conflicting_with_builtin_is_skipped(tmp_path) -> None:
     rules = RuleLoader(config_dir=tmp_path).load_all_rules()
 
     assert len(rules) == 1
-    assert rules[0].source == "builtin"
+    assert rules[0].source == "user"
+    assert rules[0].name == "override"
+
+
+def test_deleted_builtin_rule_is_hidden(tmp_path) -> None:
+    builtin_rule = make_rule(rule_id="hide_me", source="builtin")
+    deleted_rule = builtin_rule.model_copy(update={"source": "deleted", "enabled": False})
+    (tmp_path / "builtin_rules.yaml").write_text(
+        yaml.safe_dump({"rules": [builtin_rule.model_dump(mode="json")]}, allow_unicode=True, sort_keys=False),
+        encoding="utf-8",
+    )
+    save_user_rules([deleted_rule], config_dir=tmp_path)
+
+    rules = RuleLoader(config_dir=tmp_path).load_all_rules()
+
+    assert rules == []
+
+
+def test_deleted_builtin_marker_is_preserved_on_later_saves(tmp_path) -> None:
+    builtin_rule = make_rule(rule_id="hide_me", source="builtin")
+    deleted_rule = builtin_rule.model_copy(update={"source": "deleted", "enabled": False})
+    custom_rule = make_rule(rule_id="custom_test", source="user")
+    (tmp_path / "builtin_rules.yaml").write_text(
+        yaml.safe_dump({"rules": [builtin_rule.model_dump(mode="json")]}, allow_unicode=True, sort_keys=False),
+        encoding="utf-8",
+    )
+    save_user_rules([deleted_rule], config_dir=tmp_path)
+    save_user_rules([custom_rule], config_dir=tmp_path)
+
+    user_rules = RuleLoader(config_dir=tmp_path).load_user_rules()
+    visible_rules = RuleLoader(config_dir=tmp_path).load_all_rules()
+
+    assert {rule.source for rule in user_rules} == {"deleted", "user"}
+    assert [rule.id for rule in visible_rules] == ["custom_test"]

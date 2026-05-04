@@ -30,34 +30,55 @@ class RuleLoader:
 
     def load_user_rules(self, builtin_ids: set[str] | None = None) -> list[CleanRule]:
         self._ensure_user_rules_file()
-        rules = self._load_rule_file(self.user_rules_path, source="user", strict=False)
-        if not builtin_ids:
-            return rules
-
-        filtered_rules: list[CleanRule] = []
-        for rule in rules:
-            if rule.id in builtin_ids:
-                logger.warning("自定义规则 ID 与内置规则冲突，已跳过: {}", rule.id)
-                continue
-            filtered_rules.append(rule)
-        return filtered_rules
+        return self._load_rule_file(self.user_rules_path, source="user", strict=False)
 
     def load_all_rules(self) -> list[CleanRule]:
         builtin_rules = self.load_builtin_rules()
         builtin_ids = {rule.id for rule in builtin_rules}
         user_rules = self.load_user_rules(builtin_ids=builtin_ids)
-        return builtin_rules + user_rules
+
+        deleted_ids = {rule.id for rule in user_rules if rule.source == "deleted"}
+        override_rules = {
+            rule.id: rule
+            for rule in user_rules
+            if rule.source == "user" and rule.id in builtin_ids and rule.id not in deleted_ids
+        }
+        custom_rules = [
+            rule
+            for rule in user_rules
+            if rule.source == "user" and rule.id not in builtin_ids
+        ]
+
+        merged_rules: list[CleanRule] = []
+        for rule in builtin_rules:
+            if rule.id in deleted_ids:
+                continue
+            merged_rules.append(override_rules.get(rule.id, rule))
+        merged_rules.extend(custom_rules)
+        return merged_rules
 
     def load_rules(self) -> list[CleanRule]:
         return self.load_all_rules()
 
     def save_user_rules(self, rules: list[CleanRule]) -> None:
         self.config_dir.mkdir(parents=True, exist_ok=True)
+        existing_deleted = {
+            rule.id: rule
+            for rule in self.load_user_rules()
+            if rule.source == "deleted"
+        }
+
         user_rules: list[CleanRule] = []
+        explicit_ids: set[str] = set()
         for rule in rules:
-            if rule.source != "user":
+            if rule.source not in {"user", "deleted"}:
                 continue
+            explicit_ids.add(rule.id)
             user_rules.append(CleanRule.model_validate(rule.model_dump()))
+
+        for rule_id, rule in existing_deleted.items():
+            if rule_id not in explicit_ids:
+                user_rules.append(rule)
 
         payload = {"rules": [rule.model_dump(mode="json") for rule in user_rules]}
         try:
@@ -66,7 +87,7 @@ class RuleLoader:
                 encoding="utf-8",
             )
         except OSError:
-            logger.exception("保存自定义规则失败: {}", self.user_rules_path)
+            logger.exception("保存自定义规则失败 {}", self.user_rules_path)
             raise
 
         reloaded = self.load_user_rules()
@@ -82,7 +103,7 @@ class RuleLoader:
         try:
             raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         except FileNotFoundError:
-            logger.warning("规则文件不存在: {}", path)
+            logger.warning("规则文件不存在 {}", path)
             return []
         except yaml.YAMLError as exc:
             logger.error("规则文件解析失败 {}: {}", path, exc)
@@ -96,14 +117,14 @@ class RuleLoader:
             return []
 
         if not isinstance(raw, dict):
-            logger.error("规则文件格式错误，根节点必须是字典: {}", path)
+            logger.error("规则文件格式错误，根节点必须是字典 {}", path)
             return []
 
         items = raw.get("rules", [])
         if items is None:
             return []
         if not isinstance(items, list):
-            logger.error("规则文件格式错误，rules 必须是列表: {}", path)
+            logger.error("规则文件格式错误，rules 必须是列表 {}", path)
             return []
 
         rules: list[CleanRule] = []

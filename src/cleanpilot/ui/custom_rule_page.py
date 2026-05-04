@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from cleanpilot.core.models import CleanRule, delete_mode_label, delete_target_label
-from cleanpilot.core.rule_loader import save_user_rules
+from cleanpilot.core.rule_loader import RuleLoader, save_user_rules
 from cleanpilot.core.rule_utils import current_timestamp, generate_custom_rule_id
 from cleanpilot.ui.rule_edit_dialog import RuleEditDialog
 from cleanpilot.ui.widgets.risk_badge import risk_label
@@ -56,6 +56,7 @@ class CustomRulePage(QWidget):
         super().__init__(parent)
         self.rules = rules
         self.display_rules: list[CleanRule] = []
+        self.builtin_ids = {rule.id for rule in RuleLoader().load_builtin_rules()}
 
         self.add_button = QPushButton("新增规则")
         self.edit_button = QPushButton("编辑规则")
@@ -207,9 +208,13 @@ class CustomRulePage(QWidget):
         if answer != QMessageBox.Yes:
             return
 
-        new_rules = [item for item in self.rules if item.id != rule.id]
+        if rule.id in self.builtin_ids:
+            tombstone = rule.model_copy(update={"enabled": False, "source": "deleted", "updated_at": current_timestamp()})
+            new_rules = [item for item in self.rules if item.id != rule.id] + [tombstone]
+        else:
+            new_rules = [item for item in self.rules if item.id != rule.id]
         if self._save_ruleset(new_rules):
-            self.rules = new_rules
+            self.rules = [item for item in new_rules if item.source != "deleted"]
             self.reload()
             self.rules_saved.emit()
 

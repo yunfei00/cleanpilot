@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QPushButton,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
@@ -20,14 +21,16 @@ from PySide6.QtWidgets import (
 )
 
 from cleanpilot.core.models import CleanRule, delete_mode_label, delete_target_label
-from cleanpilot.core.rule_loader import save_user_rules
+from cleanpilot.core.rule_loader import RuleLoader, save_user_rules
 from cleanpilot.core.rule_utils import current_timestamp
+from cleanpilot.ui.rule_edit_dialog import RuleEditDialog
 from cleanpilot.ui.widgets.risk_badge import risk_label
 
 
 SOURCE_LABELS = {
     "builtin": "内置",
     "user": "自定义",
+    "deleted": "已删除",
 }
 
 
@@ -44,7 +47,11 @@ def create_center_checkbox(checked: bool) -> QWidget:
     return wrapper
 
 
-def table_item(text: str, tooltip: str | None = None, align: Qt.AlignmentFlag = Qt.AlignmentFlag.AlignLeft) -> QTableWidgetItem:
+def table_item(
+    text: str,
+    tooltip: str | None = None,
+    align: Qt.AlignmentFlag = Qt.AlignmentFlag.AlignLeft,
+) -> QTableWidgetItem:
     item = QTableWidgetItem(text)
     item.setToolTip(tooltip if tooltip is not None else text)
     item.setTextAlignment(align | Qt.AlignmentFlag.AlignVCenter)
@@ -59,6 +66,7 @@ class RulesPage(QWidget):
         super().__init__(parent)
         self.rules = rules
         self.display_rules: list[CleanRule] = []
+        self.builtin_ids = {rule.id for rule in RuleLoader().load_builtin_rules()}
 
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText("搜索规则名称、分类、路径、描述")
@@ -75,6 +83,13 @@ class RulesPage(QWidget):
         filter_layout.addWidget(self.category_filter, 1)
         filter_layout.addWidget(QLabel("风险"))
         filter_layout.addWidget(self.risk_filter, 1)
+
+        self.edit_button = QPushButton("编辑规则")
+        self.delete_button = QPushButton("删除规则")
+        action_layout = QHBoxLayout()
+        action_layout.addWidget(self.edit_button)
+        action_layout.addWidget(self.delete_button)
+        action_layout.addStretch(1)
 
         self.table = QTableWidget(0, 8)
         self.table.setHorizontalHeaderLabels(["启用", "名称", "分类", "风险等级", "来源", "删除目标", "删除方式", "路径"])
@@ -102,12 +117,16 @@ class RulesPage(QWidget):
         layout.setContentsMargins(20, 20, 20, 20)
         layout.setSpacing(12)
         layout.addLayout(filter_layout)
+        layout.addLayout(action_layout)
         layout.addWidget(splitter, 1)
 
         self.search_edit.textChanged.connect(self.reload)
         self.category_filter.currentIndexChanged.connect(self.reload)
         self.risk_filter.currentIndexChanged.connect(self.reload)
+        self.edit_button.clicked.connect(self.edit_rule)
+        self.delete_button.clicked.connect(self.delete_rule)
         self.table.itemSelectionChanged.connect(self._show_selected_rule)
+        self.table.doubleClicked.connect(lambda _index: self.edit_rule())
         self._refresh_category_filter()
         self.reload()
 
@@ -118,7 +137,7 @@ class RulesPage(QWidget):
 
     def reload(self) -> None:
         selected_id = self._selected_rule().id if self._selected_rule() else None
-        self.display_rules = [rule for rule in self.rules if self._passes_filters(rule)]
+        self.display_rules = [rule for rule in self.rules if rule.source != "deleted" and self._passes_filters(rule)]
 
         self.table.setRowCount(len(self.display_rules))
         for row, rule in enumerate(self.display_rules):
@@ -146,6 +165,54 @@ class RulesPage(QWidget):
             self.detail_title.setText("规则详情")
             self.detail_text.setPlainText("没有符合筛选条件的规则。")
 
+    def edit_rule(self) -> None:
+        rule = self._selected_rule()
+        if rule is None:
+            QMessageBox.information(self, "需要选择规则", "请先选择一条清理规则。")
+            return
+
+        dialog = RuleEditDialog(rule=rule, existing_ids={item.id for item in self.rules}, parent=self)
+        if dialog.exec() != RuleEditDialog.Accepted or dialog.result_rule is None:
+            return
+
+        updated_rule = dialog.result_rule.model_copy(update={"source": "user", "updated_at": current_timestamp()})
+        new_rules = [updated_rule if item.id == rule.id else item for item in self.rules]
+        if self._save_ruleset(new_rules):
+            self.rules[:] = new_rules
+            self.reload()
+            self.user_rules_saved.emit()
+            self.rules_changed.emit()
+
+    def delete_rule(self) -> None:
+        rule = self._selected_rule()
+        if rule is None:
+            QMessageBox.information(self, "需要选择规则", "请先选择一条清理规则。")
+            return
+
+        if rule.id in self.builtin_ids:
+            message = "确定删除这条默认规则吗？它会从当前规则列表隐藏，不会删除磁盘文件。"
+            tombstone = rule.model_copy(update={"enabled": False, "source": "deleted", "updated_at": current_timestamp()})
+            new_rules = [item for item in self.rules if item.id != rule.id] + [tombstone]
+        else:
+            message = "确定删除这条自定义规则吗？这不会删除磁盘文件，只会删除清理规则配置。"
+            new_rules = [item for item in self.rules if item.id != rule.id]
+
+        answer = QMessageBox.question(
+            self,
+            "确认删除规则",
+            message,
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+
+        if self._save_ruleset(new_rules):
+            self.rules[:] = [item for item in new_rules if item.source != "deleted"]
+            self.reload()
+            self.user_rules_saved.emit()
+            self.rules_changed.emit()
+
     def _configure_table(self) -> None:
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -171,7 +238,7 @@ class RulesPage(QWidget):
 
     def _refresh_category_filter(self) -> None:
         current = self.category_filter.currentData()
-        categories = sorted({rule.category for rule in self.rules if rule.category})
+        categories = sorted({rule.category for rule in self.rules if rule.source != "deleted" and rule.category})
         self.category_filter.blockSignals(True)
         self.category_filter.clear()
         self.category_filter.addItem("全部分类", "")
@@ -218,20 +285,25 @@ class RulesPage(QWidget):
         if previous_enabled == checked:
             return
 
-        rule.enabled = checked
-        if rule.source == "user":
-            rule.updated_at = current_timestamp()
-            try:
-                save_user_rules(self.rules)
-            except Exception as exc:
-                logger.exception("保存自定义规则启用状态失败")
-                rule.enabled = previous_enabled
-                self._set_checkbox_checked(rule_id, previous_enabled)
-                QMessageBox.critical(self, "保存失败", f"自定义规则启用状态保存失败：{exc}")
-                return
+        updated = rule.model_copy(update={"enabled": checked, "source": "user", "updated_at": current_timestamp()})
+        new_rules = [updated if item.id == rule_id else item for item in self.rules]
+        if self._save_ruleset(new_rules):
+            self.rules[:] = new_rules
+            self.reload()
             self.user_rules_saved.emit()
+            self.rules_changed.emit()
+        else:
+            rule.enabled = previous_enabled
+            self._set_checkbox_checked(rule_id, previous_enabled)
 
-        self.rules_changed.emit()
+    def _save_ruleset(self, rules: list[CleanRule]) -> bool:
+        try:
+            save_user_rules(rules)
+        except Exception as exc:
+            logger.exception("保存清理规则失败")
+            QMessageBox.critical(self, "保存失败", f"清理规则保存失败：{exc}")
+            return False
+        return True
 
     def _set_checkbox_checked(self, rule_id: str, checked: bool) -> None:
         row = next((index for index, rule in enumerate(self.display_rules) if rule.id == rule_id), -1)
