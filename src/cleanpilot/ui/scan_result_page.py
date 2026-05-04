@@ -20,8 +20,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from cleanpilot.core.exporter import export_scan_files_csv
-from cleanpilot.core.models import ScanFileItem, ScanRuleResult, ScanSummary
+from cleanpilot.core.exporter import export_scan_items_csv
+from cleanpilot.core.models import ScanFileItem, ScanRuleResult, ScanSummary, ScanTargetItem
 from cleanpilot.core.size_utils import format_bytes
 from cleanpilot.ui.widgets.risk_badge import risk_label
 
@@ -31,7 +31,7 @@ class ScanResultPage(QWidget):
         super().__init__(parent)
         self.summary: ScanSummary | None = None
         self.filtered_rules: list[ScanRuleResult] = []
-        self.filtered_files: list[ScanFileItem] = []
+        self.filtered_files: list[ScanFileItem | ScanTargetItem] = []
 
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText("搜索文件路径或规则名称")
@@ -106,7 +106,7 @@ class ScanResultPage(QWidget):
         status = self.status_filter.currentData() or ""
 
         filtered_rules: list[ScanRuleResult] = []
-        filtered_files: list[ScanFileItem] = []
+        filtered_files: list[ScanFileItem | ScanTargetItem] = []
 
         for result in self.summary.rule_results:
             files = [
@@ -114,10 +114,27 @@ class ScanResultPage(QWidget):
                 for item in result.files
                 if self._file_matches(item, keyword=keyword, rule_id=rule_id, risk=risk, status=status)
             ]
+            targets = [
+                item
+                for item in result.targets
+                if self._target_matches(item, keyword=keyword, rule_id=rule_id, risk=risk, status=status)
+            ]
             rule_matches = self._rule_matches(result, keyword=keyword, rule_id=rule_id, risk=risk, status=status)
-            if rule_matches or files:
-                filtered_rules.append(result.model_copy(update={"files": files, "file_count": len(files), "total_bytes": sum(item.size for item in files)}))
+            if rule_matches or files or targets:
+                file_count = len(files) + sum(item.file_count for item in targets)
+                total_bytes = sum(item.size for item in files) + sum(item.size for item in targets)
+                filtered_rules.append(
+                    result.model_copy(
+                        update={
+                            "files": files,
+                            "targets": targets,
+                            "file_count": file_count,
+                            "total_bytes": total_bytes,
+                        }
+                    )
+                )
                 filtered_files.extend(files)
+                filtered_files.extend(targets)
 
         self.filtered_rules = filtered_rules
         self.filtered_files = filtered_files
@@ -138,7 +155,7 @@ class ScanResultPage(QWidget):
         QMessageBox.information(self, "导出完成", f"已导出 {len(self.filtered_files)} 条文件记录。")
 
     def export_filtered_csv(self, path: str | Path) -> None:
-        export_scan_files_csv(self.filtered_files, path)
+        export_scan_items_csv(self.filtered_files, path)
 
     def _refresh_filter_values(self) -> None:
         current_rule = self.rule_filter.currentData() if self.rule_filter.count() else ""
@@ -159,6 +176,11 @@ class ScanResultPage(QWidget):
                 item.status
                 for result in (self.summary.rule_results if self.summary else [])
                 for item in result.files
+            }
+            | {
+                item.status
+                for result in (self.summary.rule_results if self.summary else [])
+                for item in result.targets
             }
             | ({result.status for result in self.summary.rule_results} if self.summary else set())
         )
@@ -195,6 +217,18 @@ class ScanResultPage(QWidget):
             return True
         return keyword in " ".join([item.path, item.rule_name, item.rule_id, item.status]).casefold()
 
+    @staticmethod
+    def _target_matches(item: ScanTargetItem, keyword: str, rule_id: str, risk: str, status: str) -> bool:
+        if rule_id and item.rule_id != rule_id:
+            return False
+        if risk and item.risk_level != risk:
+            return False
+        if status and item.status != status:
+            return False
+        if not keyword:
+            return True
+        return keyword in " ".join([item.path, item.rule_name, item.rule_id, item.status]).casefold()
+
     def _render_tables(self) -> None:
         self.rule_table.setRowCount(len(self.filtered_rules))
         self.file_table.setRowCount(len(self.filtered_files))
@@ -209,6 +243,11 @@ class ScanResultPage(QWidget):
         for row, item in enumerate(self.filtered_files):
             self.file_table.setItem(row, 0, QTableWidgetItem(item.path))
             self.file_table.setItem(row, 1, QTableWidgetItem(format_bytes(item.size)))
-            self.file_table.setItem(row, 2, QTableWidgetItem(item.modified_at.strftime("%Y-%m-%d %H:%M:%S")))
+            modified_at = getattr(item, "modified_at", None)
+            self.file_table.setItem(
+                row,
+                2,
+                QTableWidgetItem(modified_at.strftime("%Y-%m-%d %H:%M:%S") if modified_at is not None else "—"),
+            )
             self.file_table.setItem(row, 3, QTableWidgetItem(item.rule_name))
             self.file_table.setItem(row, 4, QTableWidgetItem(item.status))
