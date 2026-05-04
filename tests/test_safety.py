@@ -1,6 +1,12 @@
 from __future__ import annotations
 
-from cleanpilot.core.safety import is_forbidden_root, normalize_path, validate_clean_path
+from cleanpilot.core.safety import (
+    is_forbidden_root,
+    is_preserved_content_root,
+    normalize_path,
+    validate_clean_path,
+    validate_delete_directory_path,
+)
 
 
 def test_c_root_is_forbidden() -> None:
@@ -55,3 +61,19 @@ def test_appdata_root_is_forbidden(monkeypatch, tmp_path) -> None:
     ok, _ = validate_clean_path(r"%APPDATA%")
 
     assert not ok
+
+
+def test_temp_root_is_preserved_for_content_cleanup(monkeypatch, tmp_path) -> None:
+    temp_root = tmp_path / "Temp"
+    temp_root.mkdir()
+    monkeypatch.setenv("TEMP", str(temp_root))
+    monkeypatch.setenv("TMP", str(temp_root))
+
+    assert is_preserved_content_root(normalize_path("%TEMP%"))
+
+    ok, reason = validate_delete_directory_path("%TEMP%")
+    assert not ok
+    assert "只能清理目录内容" in reason
+
+    ok, reason = validate_delete_directory_path("%TEMP%", allow_preserved_content_root=True)
+    assert ok, reason

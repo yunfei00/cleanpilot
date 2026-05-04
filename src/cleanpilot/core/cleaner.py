@@ -184,7 +184,7 @@ class DiskCleaner:
             if self._is_link_directory(Path(raw_root)):
                 reason = "链接目录不允许按内容模式清理，避免递归影响目标目录"
             else:
-                ok, reason = validate_delete_directory_path(raw_root)
+                ok, reason = validate_delete_directory_path(raw_root, allow_preserved_content_root=True)
                 if ok:
                     continue
             self._message(f"拒绝删除目录内容：{raw_root}，{reason}")

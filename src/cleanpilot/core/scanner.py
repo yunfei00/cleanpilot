@@ -10,7 +10,7 @@ from loguru import logger
 
 from cleanpilot.core.models import CleanRule, ScanFileItem, ScanRuleResult, ScanSummary, ScanTargetItem
 from cleanpilot.core.junction_utils import is_junction
-from cleanpilot.core.safety import normalize_path, validate_clean_path
+from cleanpilot.core.safety import is_preserved_content_root, normalize_path, validate_clean_path
 
 
 MessageCallback = Callable[[str], None]
@@ -84,18 +84,24 @@ class DiskScanner:
 
             root = normalize_path(raw_path)
             result.root_paths.append(str(root))
+            scan_rule = rule
+            preserve_root = rule.delete_target == "directory" and is_preserved_content_root(root)
+            if preserve_root:
+                scan_rule = rule.model_copy(update={"delete_target": "contents"})
+                result.delete_target = "contents"
+                self._message(f"检测到临时目录根，将保留目录本身，仅清理内容：{root}")
             try:
-                if rule.delete_target == "directory":
-                    self._scan_directory_target(root, rule, result)
+                if scan_rule.delete_target == "directory":
+                    self._scan_directory_target(root, scan_rule, result)
                     continue
-                if self._uses_directory_contents_mode(rule) and root.is_dir():
-                    self._scan_directory_contents(root, rule, result)
+                if (preserve_root or self._uses_directory_contents_mode(scan_rule)) and root.is_dir():
+                    self._scan_directory_contents(root, scan_rule, result)
                     continue
-                for file_path in self._iter_files(root, rule.recursive):
+                for file_path in self._iter_files(root, scan_rule.recursive):
                     if self._is_cancelled():
                         result.status = "cancelled"
                         return result
-                    item = self._scan_file(file_path, rule)
+                    item = self._scan_file(file_path, scan_rule)
                     if item is None:
                         continue
                     result.files.append(item)

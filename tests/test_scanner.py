@@ -252,3 +252,47 @@ def test_scanner_summarizes_directory_delete_rule_without_file_rows(tmp_path) ->
     assert summary.rule_results[0].files == []
     assert len(summary.rule_results[0].targets) == 1
     assert summary.rule_results[0].targets[0].path == str(root)
+
+
+def test_scanner_preserves_temp_root_for_directory_delete(monkeypatch, tmp_path) -> None:
+    temp_root = tmp_path / "Temp"
+    child_dir = temp_root / "cef_cache"
+    child_dir.mkdir(parents=True)
+    (child_dir / "cache.log").write_bytes(b"abc")
+    (temp_root / "plain.tmp").write_bytes(b"12345")
+    monkeypatch.setenv("TEMP", str(temp_root))
+    monkeypatch.setenv("TMP", str(temp_root))
+
+    rule = CleanRule(
+        id="user_temp",
+        name="用户临时文件",
+        category="系统临时文件",
+        enabled=True,
+        risk_level="low",
+        paths=["%TEMP%"],
+        recursive=True,
+        patterns=["*"],
+        exclude_patterns=[],
+        older_than_days=0,
+        delete_empty_dirs=False,
+        delete_target="directory",
+        delete_mode="permanent",
+        require_admin=False,
+        description="测试描述",
+        impact="测试影响",
+        recommendation="测试建议",
+        source="user",
+    )
+    messages: list[str] = []
+
+    summary = DiskScanner(message_callback=messages.append).scan_rules([rule])
+    result = summary.rule_results[0]
+
+    assert result.delete_target == "contents"
+    assert summary.total_files == 2
+    assert summary.total_bytes == 8
+    assert result.files == []
+    assert len(result.targets) == 2
+    assert {item.path for item in result.targets} == {str(child_dir), str(temp_root / "plain.tmp")}
+    assert all(item.path != str(temp_root) for item in result.targets)
+    assert any("保留目录本身" in message for message in messages)

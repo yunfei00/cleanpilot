@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
+import tempfile
 
 from cleanpilot.core.path_utils import expand_env_vars, project_root
 
@@ -16,6 +18,8 @@ FORBIDDEN_ROOTS = [
     r"%APPDATA%",
     r"%LOCALAPPDATA%",
 ]
+
+PRESERVED_CONTENT_ROOT_ENVS = ("TEMP", "TMP")
 
 
 def normalize_path(path: str) -> Path:
@@ -64,6 +68,33 @@ def is_forbidden_root(path: Path) -> bool:
     return False
 
 
+def is_preserved_content_root(path: Path) -> bool:
+    """Return True for roots that may be cleaned but must not be deleted."""
+
+    candidate_key = _path_key(path)
+    raw_paths = [os.environ.get(name) for name in PRESERVED_CONTENT_ROOT_ENVS]
+    try:
+        raw_paths.append(tempfile.gettempdir())
+    except (RuntimeError, OSError):
+        pass
+
+    seen: set[str] = set()
+    for raw_path in raw_paths:
+        if not raw_path:
+            continue
+        try:
+            root = normalize_path(raw_path)
+        except OSError:
+            continue
+        root_key = _path_key(root)
+        if root_key in seen:
+            continue
+        seen.add(root_key)
+        if candidate_key == root_key:
+            return True
+    return False
+
+
 def validate_clean_path(path: str) -> tuple[bool, str]:
     try:
         normalized = normalize_path(path)
@@ -79,7 +110,11 @@ def validate_clean_path(path: str) -> tuple[bool, str]:
     return True, "路径检查通过"
 
 
-def validate_delete_directory_path(path: str) -> tuple[bool, str]:
+def validate_delete_directory_path(
+    path: str,
+    *,
+    allow_preserved_content_root: bool = False,
+) -> tuple[bool, str]:
     try:
         normalized = normalize_path(path)
     except OSError as exc:
@@ -87,6 +122,9 @@ def validate_delete_directory_path(path: str) -> tuple[bool, str]:
 
     if is_forbidden_root(normalized):
         return False, "路径是禁止删除的危险目录"
+
+    if is_preserved_content_root(normalized) and not allow_preserved_content_root:
+        return False, "临时目录根必须保留，只能清理目录内容"
 
     if not normalized.exists():
         return False, "路径不存在"
