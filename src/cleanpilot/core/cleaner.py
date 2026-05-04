@@ -23,11 +23,17 @@ from cleanpilot.core.size_utils import format_bytes
 
 
 MessageCallback = Callable[[str], None]
+CleanProgressCallback = Callable[[int, int, int, str], None]
 
 
 class DiskCleaner:
-    def __init__(self, message_callback: MessageCallback | None = None) -> None:
+    def __init__(
+        self,
+        message_callback: MessageCallback | None = None,
+        progress_callback: CleanProgressCallback | None = None,
+    ) -> None:
         self.message_callback = message_callback
+        self.progress_callback = progress_callback
 
     def clean_scan_summary(self, summary: ScanSummary) -> CleanSummary:
         clean_summary = CleanSummary(
@@ -37,16 +43,25 @@ class DiskCleaner:
             status="running",
         )
         self._message(f"开始清理 {summary.total_files} 个文件")
+        processed_files = 0
+        total_files = max(summary.total_files, 0)
+        self._emit_progress(processed_files, total_files, "")
+
+        def apply_result(result: CleanFileResult) -> None:
+            nonlocal processed_files
+            self._apply_result(clean_summary, result)
+            processed_files += max(result.file_count, 1)
+            self._emit_progress(processed_files, total_files, result.path)
 
         for rule_result in summary.rule_results:
             if rule_result.targets:
                 for result in self._clean_targets(rule_result):
-                    self._apply_result(clean_summary, result)
+                    apply_result(result)
                 continue
 
             if rule_result.delete_target == "directory":
                 for result in self._clean_directory_roots(rule_result):
-                    self._apply_result(clean_summary, result)
+                    apply_result(result)
                 continue
 
             for item in rule_result.files:
@@ -58,7 +73,7 @@ class DiskCleaner:
                     item.size,
                     rule_result.delete_mode,
                 )
-                self._apply_result(clean_summary, result)
+                apply_result(result)
             if rule_result.delete_empty_dirs and rule_result.delete_target == "contents":
                 self._clean_empty_dirs(rule_result.root_paths)
 
@@ -87,6 +102,12 @@ class DiskCleaner:
             clean_summary.deleted_bytes += result.size
         elif result.status == "failed":
             clean_summary.failed_files += affected
+
+    def _emit_progress(self, processed: int, total: int, path: str) -> None:
+        if self.progress_callback is None:
+            return
+        percent = 100 if total <= 0 else int(min(processed, total) / total * 100)
+        self.progress_callback(percent, min(processed, total), total, path)
 
     def _clean_targets(self, rule_result: ScanRuleResult) -> list[CleanFileResult]:
         if rule_result.delete_target == "directory":

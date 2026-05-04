@@ -138,3 +138,13 @@ QStatusBar {
     background: #edf2f7;
     color: #334155;
 }
+
+QWidget#GlobalTaskStatusBar {
+    background: #edf2f7;
+    color: #334155;
+    border-top: 1px solid #d8dee6;
+}
+
+QWidget#GlobalTaskStatusBar QPushButton {
+    padding: 5px 10px;
+}

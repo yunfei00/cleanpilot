@@ -29,7 +29,7 @@ def make_rule(rule_id: str = "custom_test", source: str = "user") -> CleanRule:
 
 
 def test_load_builtin_rules() -> None:
-    rules = RuleLoader().load_rules()
+    rules = RuleLoader().load_builtin_rules()
 
     assert rules
     assert len(rules) >= 8

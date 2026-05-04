@@ -62,6 +62,7 @@ class ScanFileItem(BaseModel):
     size: int
     modified_at: datetime
     status: str = "pending"
+    error_message: str | None = None
 
 
 class ScanTargetItem(BaseModel):
@@ -75,6 +76,7 @@ class ScanTargetItem(BaseModel):
     delete_mode: DeleteMode = "recycle_bin"
     is_link: bool = False
     status: str = "pending"
+    error_message: str | None = None
 
 
 class ScanRuleResult(BaseModel):

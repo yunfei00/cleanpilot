@@ -50,10 +50,11 @@ def test_scan_result_page_counts_directory_targets() -> None:
     page.set_scan_summary(summary)
     app.processEvents()
 
-    assert page.rule_table.item(0, 1).text() == "2"
-    assert page.rule_table.item(0, 2).text() == format_bytes(8)
+    assert page.rule_table.item(0, 2).text() == "2"
+    assert page.rule_table.item(0, 3).text() == format_bytes(8)
     assert page.file_table.rowCount() == 1
-    assert page.file_table.item(0, 0).text() == target.path
-    assert page.file_table.item(0, 1).text() == format_bytes(8)
+    assert page.file_table.item(0, 1).text() == target.path
+    assert page.file_table.item(0, 1).toolTip() == target.path
+    assert page.file_table.item(0, 2).text() == format_bytes(8)
 
     page.deleteLater()
