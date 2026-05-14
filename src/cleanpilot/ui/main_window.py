@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from loguru import logger
-from PySide6.QtCore import QThread
+from PySide6.QtCore import QSize, Qt, QThread
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -47,8 +47,13 @@ class MainWindow(QMainWindow):
         self.nav = QListWidget()
         self.nav.setObjectName("Navigation")
         self.nav.setFixedWidth(180)
+        self.nav.setSpacing(2)
+        self.nav.setUniformItemSizes(True)
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         for title in ["首页概览", "清理规则", "扫描结果", "自定义规则", "缓存迁移", "清理历史"]:
-            self.nav.addItem(QListWidgetItem(title))
+            item = QListWidgetItem(title)
+            item.setSizeHint(QSize(0, 44))
+            self.nav.addItem(item)
 
         self.stack = QStackedWidget()
         self.dashboard_page = DashboardPage()

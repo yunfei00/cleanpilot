@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cleanpilot"
-version = "0.1.0"
+version = "0.1.1"
 description = "CleanPilot - Windows disk cleanup assistant"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -33,4 +33,3 @@ pythonpath = ["src"]
 testpaths = ["tests"]
 # 避免部分 Windows 环境对 %LOCALAPPDATA%\Temp 下 pytest 根目录无权限
 addopts = "--basetemp=.pytest_basetemp"
-

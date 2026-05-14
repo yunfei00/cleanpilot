@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import sys
+from importlib import resources
 from pathlib import Path
 
 if __package__ in {None, ""}:
@@ -18,10 +19,27 @@ def project_root() -> Path:
 
 
 def load_stylesheet() -> str:
-    qss_path = Path(__file__).resolve().parent / "resources" / "app.qss"
+    candidates = [
+        Path(__file__).resolve().parent / "resources" / "app.qss",
+    ]
+    bundle_root = getattr(sys, "_MEIPASS", None)
+    if bundle_root:
+        candidates.extend(
+            [
+                Path(bundle_root) / "cleanpilot" / "resources" / "app.qss",
+                Path(bundle_root) / "resources" / "app.qss",
+            ]
+        )
+
+    for qss_path in candidates:
+        try:
+            return qss_path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+
     try:
-        return qss_path.read_text(encoding="utf-8")
-    except OSError:
+        return resources.files("cleanpilot").joinpath("resources", "app.qss").read_text(encoding="utf-8")
+    except (FileNotFoundError, ModuleNotFoundError, OSError):
         return ""
 
 
@@ -50,4 +68,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

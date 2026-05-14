@@ -9,19 +9,27 @@ QListWidget#Navigation {
     background: #26313f;
     color: #dce3ea;
     border: none;
-    padding: 12px 0;
+    padding: 14px 8px;
+    outline: none;
 }
 
 QListWidget#Navigation::item {
-    min-height: 42px;
-    padding-left: 18px;
+    height: 40px;
+    padding: 0 12px;
+    margin: 1px 0;
     border-left: 3px solid transparent;
+    border-radius: 5px;
 }
 
 QListWidget#Navigation::item:selected {
     background: #344456;
     color: #ffffff;
     border-left: 3px solid #4d8fd9;
+}
+
+QListWidget#Navigation::item:hover:!selected {
+    background: #2d3b4b;
+    color: #ffffff;
 }
 
 QWidget#StatCard {
