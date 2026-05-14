@@ -1,39 +1,11 @@
 rules:
-- id: custom_20260503_105628_2d45
-  name: Python 项目缓存
-  category: 开发项目缓存
-  enabled: false
+- id: user_temp
+  name: C_TMP
+  category: 系统临时文件
+  enabled: true
   risk_level: low
   paths:
-  - D:\code_2026
-  recursive: true
-  patterns:
-  - __pycache__
-  - .pytest_cache
-  - .mypy_cache
-  - .ruff_cache
-  - build
-  - dist
-  - '*.egg-info'
-  exclude_patterns:
-  - '*.lock'
-  older_than_days: 0
-  delete_empty_dirs: true
-  delete_target: contents
-  delete_mode: recycle_bin
-  require_admin: false
-  description: 清理 Python 项目中的缓存、测试缓存、类型检查缓存和打包产物。
-  impact: 不会影响源码，但下次运行、测试或打包时会重新生成。
-  recommendation: 适合 Python 开发者定期清理。
-  source: user
-  updated_at: '2026-05-03 16:20:03'
-- id: custom_20260503_161956_eab1
-  name: c_gradle
-  category: 自定义规则
-  enabled: true
-  risk_level: medium
-  paths:
-  - C:\Users\yunfei\.gradle
+  - '%TEMP%'
   recursive: true
   patterns:
   - '*'
@@ -41,11 +13,192 @@ rules:
   - '*.lock'
   older_than_days: 0
   delete_empty_dirs: true
-  delete_target: directory
+  delete_target: contents
   delete_mode: permanent
+  require_admin: false
+  description: 清理当前用户的临时文件目录，通常由软件安装、解压、运行时产生。
+  impact: 大多数文件可以安全删除。正在被程序占用的文件会自动跳过。删除后部分软件可能重新生成临时文件。
+  recommendation: 建议定期清理，默认启用。
+  source: user
+  updated_at: '2026-05-04 14:45:30'
+- id: custom_20260504_144511_48b6
+  name: download
+  category: 自定义规则
+  enabled: true
+  risk_level: medium
+  paths:
+  - C:\Users\yunfei\Downloads\
+  recursive: true
+  patterns:
+  - '*'
+  exclude_patterns:
+  - desktop.ini
+  older_than_days: 0
+  delete_empty_dirs: true
+  delete_target: directory
+  delete_mode: recycle_bin
   require_admin: false
   description: 用户自定义清理目录，请确认该目录中的文件可以安全删除。
   impact: 删除后可能无法恢复，建议先扫描确认文件列表后再清理。
   recommendation: 建议仅添加缓存、日志、临时文件、构建产物等可再生成目录。
   source: user
-  updated_at: '2026-05-03 18:27:27'
+  updated_at: '2026-05-04 14:45:11'
+- id: edge_cache
+  name: Edge 缓存
+  category: 浏览器缓存
+  enabled: false
+  risk_level: medium
+  paths:
+  - '%LOCALAPPDATA%\Microsoft\Edge\User Data\Default\Cache'
+  recursive: true
+  patterns:
+  - '*'
+  exclude_patterns:
+  - '*.lock'
+  older_than_days: 0
+  delete_empty_dirs: true
+  delete_target: contents
+  delete_mode: recycle_bin
+  require_admin: false
+  description: 清理 Edge 浏览器网页缓存。
+  impact: 不删除收藏夹和账号信息，但部分网页首次加载会变慢。
+  recommendation: 谨慎清理，默认不启用。
+  source: deleted
+  updated_at: '2026-05-04 14:34:57'
+- id: chrome_cache
+  name: Chrome 缓存
+  category: 浏览器缓存
+  enabled: false
+  risk_level: medium
+  paths:
+  - '%LOCALAPPDATA%\Google\Chrome\User Data\Default\Cache'
+  recursive: true
+  patterns:
+  - '*'
+  exclude_patterns:
+  - '*.lock'
+  older_than_days: 0
+  delete_empty_dirs: true
+  delete_target: contents
+  delete_mode: recycle_bin
+  require_admin: false
+  description: 清理 Chrome 浏览器网页缓存。
+  impact: 不删除收藏夹和账号信息，但部分网页首次加载会变慢。
+  recommendation: 谨慎清理，默认不启用。
+  source: deleted
+  updated_at: '2026-05-04 14:34:44'
+- id: cursor_cache
+  name: Cursor 缓存
+  category: 编辑器缓存
+  enabled: false
+  risk_level: medium
+  paths:
+  - '%APPDATA%\Cursor\Cache'
+  - '%APPDATA%\Cursor\CachedData'
+  - '%APPDATA%\Cursor\GPUCache'
+  recursive: true
+  patterns:
+  - '*'
+  exclude_patterns:
+  - '*.lock'
+  older_than_days: 0
+  delete_empty_dirs: true
+  delete_target: contents
+  delete_mode: recycle_bin
+  require_admin: false
+  description: 清理 Cursor 编辑器运行过程中产生的缓存。
+  impact: 删除后 Cursor 会重新生成缓存，不影响源码项目，但首次启动可能略慢。
+  recommendation: 当 Cursor 占用空间较大时可清理。
+  source: deleted
+  updated_at: '2026-05-04 14:34:41'
+- id: vscode_cache
+  name: VS Code 缓存
+  category: 编辑器缓存
+  enabled: false
+  risk_level: medium
+  paths:
+  - '%APPDATA%\Code\Cache'
+  - '%APPDATA%\Code\CachedData'
+  - '%APPDATA%\Code\GPUCache'
+  recursive: true
+  patterns:
+  - '*'
+  exclude_patterns:
+  - '*.lock'
+  older_than_days: 0
+  delete_empty_dirs: true
+  delete_target: contents
+  delete_mode: recycle_bin
+  require_admin: false
+  description: 清理 VS Code 运行和扩展加载过程中产生的缓存。
+  impact: 删除后 VS Code 会重新生成缓存，首次启动可能略慢。
+  recommendation: 当 VS Code 占用空间较大时可清理。
+  source: deleted
+  updated_at: '2026-05-04 14:34:39'
+- id: windows_thumb_cache
+  name: Windows 缩略图缓存
+  category: 系统缓存
+  enabled: false
+  risk_level: low
+  paths:
+  - '%LOCALAPPDATA%\Microsoft\Windows\Explorer'
+  recursive: true
+  patterns:
+  - thumbcache_*.db
+  - iconcache_*.db
+  exclude_patterns:
+  - '*.lock'
+  older_than_days: 0
+  delete_empty_dirs: true
+  delete_target: contents
+  delete_mode: recycle_bin
+  require_admin: false
+  description: 清理 Windows 文件资源管理器生成的图片、视频缩略图和图标缓存。
+  impact: 删除后系统会重新生成缓存，首次打开图片或视频目录可能稍慢。
+  recommendation: 可安全清理。
+  source: deleted
+  updated_at: '2026-05-04 14:34:36'
+- id: windows_temp
+  name: Windows 系统临时文件
+  category: 系统临时文件
+  enabled: false
+  risk_level: medium
+  paths:
+  - C:\Windows\Temp
+  recursive: true
+  patterns:
+  - '*'
+  exclude_patterns:
+  - '*.lock'
+  older_than_days: 0
+  delete_empty_dirs: true
+  delete_target: contents
+  delete_mode: recycle_bin
+  require_admin: false
+  description: 清理 Windows 系统级临时目录，通常由系统服务、安装程序、驱动程序产生。
+  impact: 大部分可以清理，但部分文件需要管理员权限，正在使用的文件会跳过。
+  recommendation: 建议谨慎清理，默认不启用。
+  source: deleted
+  updated_at: '2026-05-04 14:34:34'
+- id: pip_cache
+  name: pip 缓存
+  category: 开发工具缓存
+  enabled: false
+  risk_level: low
+  paths:
+  - '%LOCALAPPDATA%\pip\Cache'
+  recursive: true
+  patterns:
+  - '*'
+  exclude_patterns:
+  - '*.lock'
+  older_than_days: 0
+  delete_empty_dirs: true
+  delete_target: contents
+  delete_mode: recycle_bin
+  require_admin: false
+  description: 清理 Python pip 下载第三方包时产生的缓存。
+  impact: 不影响已经安装的 Python 包，但下次安装依赖时可能重新下载。
+  recommendation: 适合 Python 开发者定期清理。
+  source: deleted
+  updated_at: '2026-05-04 12:47:40'

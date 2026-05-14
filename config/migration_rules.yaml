@@ -20,7 +20,7 @@ rules:
 - name: Gradle 缓存迁移
   category: 开发工具缓存
   risk_level: 中风险
-  enabled: true
+  enabled: false
   source_path_template: '%USERPROFILE%\.gradle'
   target_relative_path: Gradle\.gradle
   strategy: env
