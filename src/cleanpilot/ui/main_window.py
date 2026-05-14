@@ -42,6 +42,8 @@ class MainWindow(QMainWindow):
         self.nav = QListWidget()
         self.nav.setObjectName("Navigation")
         self.nav.setFixedWidth(220)
+        self.nav.setSpacing(6)
+        self.nav.setWordWrap(False)
         for title in ["首页概览", "清理规则", "扫描结果", "自定义规则", "缓存迁移", "清理历史"]:
             self.nav.addItem(QListWidgetItem(title))
 

@@ -205,3 +205,41 @@ mklink /J "原缓存目录" "目标缓存目录"
 ### 风险提示
 
 缓存迁移比普通清理更谨慎。CleanPilot 会禁止系统目录、Program Files、用户主目录、AppData/LocalAppData 整体目录、磁盘根目录等危险路径；目标路径不能等于源路径，也不能互相嵌套。目标仍在 C 盘时会提示无法达到释放 C 盘空间的目的。
+
+## 打包发布建议（Windows）
+
+不要只分发一个裸 `exe`。推荐发布一个包含 `exe + 配置文件 + 规则文件 + 样式文件` 的压缩包（zip）。
+
+### 1）安装打包工具
+
+```powershell
+pip install pyinstaller
+```
+
+### 2）执行打包
+
+```powershell
+pyinstaller --noconfirm --windowed --name CleanPilot ^
+  --add-data "config;config" ^
+  --add-data "src/cleanpilot/resources;src/cleanpilot/resources" ^
+  src/cleanpilot/app.py
+```
+
+### 3）发布目录（建议）
+
+将 `dist/CleanPilot/` 整个目录打成 zip 后再分发，例如：
+
+```text
+dist/CleanPilot/
+  CleanPilot.exe
+  _internal/...
+  config/
+    app_config.yaml
+    builtin_rules.yaml
+    migration_rules.yaml
+    user_rules.yaml
+  src/cleanpilot/resources/
+    app.qss
+```
+
+这样最终用户解压后即可直接运行，且样式与配置与开发环境保持一致。

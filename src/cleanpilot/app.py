@@ -10,6 +10,7 @@ if __package__ in {None, ""}:
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
+from cleanpilot.core.path_utils import resource_root
 from cleanpilot.ui.main_window import MainWindow
 
 
@@ -18,7 +19,9 @@ def project_root() -> Path:
 
 
 def load_stylesheet() -> str:
-    qss_path = Path(__file__).resolve().parent / "resources" / "app.qss"
+    qss_path = resource_root() / "src" / "cleanpilot" / "resources" / "app.qss"
+    if not qss_path.exists():
+        qss_path = Path(__file__).resolve().parent / "resources" / "app.qss"
     try:
         return qss_path.read_text(encoding="utf-8")
     except OSError:
@@ -50,4 +53,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
