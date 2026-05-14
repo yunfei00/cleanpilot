@@ -1,0 +1,77 @@
+name: Build and Release on Tag
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+          pip install pyinstaller
+
+      - name: Run checks
+        run: |
+          python -m compileall -q src tests
+          python -m pytest
+
+      - name: Build executable
+        run: |
+          pyinstaller --noconfirm --windowed --name CleanPilot --paths src --add-data "src/cleanpilot/resources/app.qss;cleanpilot/resources" src/cleanpilot/app.py
+
+      - name: Prepare release package
+        shell: pwsh
+        run: |
+          $packageDir = "release/CleanPilot"
+          New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
+          Copy-Item -Recurse -Force "dist/CleanPilot/*" $packageDir
+          New-Item -ItemType Directory -Force -Path "$packageDir/config" | Out-Null
+          Copy-Item -Force "config/app_config.yaml" "$packageDir/config/app_config.yaml"
+          Copy-Item -Force "config/builtin_rules.yaml" "$packageDir/config/builtin_rules.yaml"
+          Copy-Item -Force "config/migration_rules.yaml" "$packageDir/config/migration_rules.yaml"
+          Set-Content -Path "$packageDir/config/user_rules.yaml" -Value "rules: []" -Encoding UTF8
+          Copy-Item -Force "README.md" "$packageDir/README.md"
+
+      - name: Verify release package
+        shell: pwsh
+        run: |
+          $required = @(
+            "release/CleanPilot/CleanPilot.exe",
+            "release/CleanPilot/config/app_config.yaml",
+            "release/CleanPilot/config/builtin_rules.yaml",
+            "release/CleanPilot/config/migration_rules.yaml",
+            "release/CleanPilot/config/user_rules.yaml"
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path $path)) {
+              throw "Missing release package file: $path"
+            }
+          }
+
+      - name: Archive package
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "release/CleanPilot/*" -DestinationPath "release/CleanPilot-${{ github.ref_name }}-windows.zip" -Force
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/CleanPilot-${{ github.ref_name }}-windows.zip
+          generate_release_notes: true

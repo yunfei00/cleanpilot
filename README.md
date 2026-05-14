@@ -10,7 +10,7 @@ CleanPilot 是一个面向 Windows 的安全磁盘清理桌面工具。它采用
 - 首页概览、清理规则、扫描结果、自定义规则、缓存迁移、清理历史六个页面
 - YAML 内置规则和自定义规则加载
 - 自定义清理规则新增、编辑、删除、启用、禁用
-- 自定义规则保存到 `config/user_rules.yaml`，下次启动自动加载
+- 自定义规则保存到 `%LOCALAPPDATA%\CleanPilot\config\user_rules.yaml`，下次启动自动加载
 - 内置 Python 项目缓存模板
 - 清理规则支持搜索、分类筛选和风险等级筛选
 - 首页显示扫描进度百分比，并支持取消扫描
@@ -59,10 +59,10 @@ python -m pytest
 
 ## 自定义规则
 
-左侧进入“自定义规则”页面后，可以新增、编辑、删除、刷新和保存自定义规则。自定义规则会保存到：
+左侧进入“自定义规则”页面后，可以新增、编辑、删除、刷新和保存自定义规则。自定义规则会保存到用户数据目录：
 
 ```text
-config/user_rules.yaml
+%LOCALAPPDATA%\CleanPilot\config\user_rules.yaml
 ```
 
 示例配置：

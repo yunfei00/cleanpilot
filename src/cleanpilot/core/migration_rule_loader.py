@@ -7,10 +7,10 @@ from loguru import logger
 from pydantic import ValidationError
 
 from cleanpilot.core.migration_models import CacheMigrationRule
-from cleanpilot.core.path_utils import project_root
+from cleanpilot.core.path_utils import packaged_config_dir, user_config_dir as default_user_config_dir
 
 
-DEFAULT_CONFIG_DIR = project_root() / "config"
+DEFAULT_CONFIG_DIR = packaged_config_dir()
 DEFAULT_RULES_YAML = """rules:
   - id: pip_cache
     name: pip 缓存迁移
@@ -178,9 +178,20 @@ def _coerce_legacy_item(item: dict) -> dict:
 
 
 class MigrationRuleLoader:
-    def __init__(self, config_dir: Path | None = None) -> None:
-        self.config_dir = config_dir or DEFAULT_CONFIG_DIR
-        self.rules_path = self.config_dir / "migration_rules.yaml"
+    def __init__(
+        self,
+        config_dir: Path | None = None,
+        *,
+        builtin_config_dir: Path | None = None,
+        user_config_dir: Path | None = None,
+    ) -> None:
+        if config_dir is not None:
+            self.builtin_config_dir = config_dir
+            self.user_config_dir = config_dir
+        else:
+            self.builtin_config_dir = builtin_config_dir or DEFAULT_CONFIG_DIR
+            self.user_config_dir = user_config_dir or default_user_config_dir()
+        self.rules_path = self.user_config_dir / "migration_rules.yaml"
 
     def load_migration_rules(self) -> list[CacheMigrationRule]:
         self._ensure_rules_file()
@@ -213,7 +224,7 @@ class MigrationRuleLoader:
         return rules
 
     def save_migration_rules(self, rules: list[CacheMigrationRule]) -> None:
-        self.config_dir.mkdir(parents=True, exist_ok=True)
+        self.user_config_dir.mkdir(parents=True, exist_ok=True)
         dumped: list[dict] = []
         for rule in rules:
             data = CacheMigrationRule.model_validate(rule.model_dump()).model_dump(mode="json", exclude_none=False)
@@ -226,9 +237,9 @@ class MigrationRuleLoader:
         )
 
     def _ensure_rules_file(self) -> None:
-        self.config_dir.mkdir(parents=True, exist_ok=True)
+        self.user_config_dir.mkdir(parents=True, exist_ok=True)
         if not self.rules_path.exists():
-            template_path = DEFAULT_CONFIG_DIR / "migration_rules.yaml"
+            template_path = self.builtin_config_dir / "migration_rules.yaml"
             if template_path.exists() and template_path.resolve(strict=False) != self.rules_path.resolve(strict=False):
                 self.rules_path.write_text(template_path.read_text(encoding="utf-8"), encoding="utf-8")
             else:

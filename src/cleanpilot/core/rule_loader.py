@@ -7,23 +7,34 @@ from loguru import logger
 from pydantic import ValidationError
 
 from cleanpilot.core.models import CleanRule
-from cleanpilot.core.path_utils import project_root
+from cleanpilot.core.path_utils import packaged_config_dir, user_config_dir as default_user_config_dir
 
 
-DEFAULT_CONFIG_DIR = project_root() / "config"
+DEFAULT_CONFIG_DIR = packaged_config_dir()
 
 
 class RuleLoader:
-    def __init__(self, config_dir: Path | None = None) -> None:
-        self.config_dir = config_dir or DEFAULT_CONFIG_DIR
+    def __init__(
+        self,
+        config_dir: Path | None = None,
+        *,
+        builtin_config_dir: Path | None = None,
+        user_config_dir: Path | None = None,
+    ) -> None:
+        if config_dir is not None:
+            self.builtin_config_dir = config_dir
+            self.user_config_dir = config_dir
+        else:
+            self.builtin_config_dir = builtin_config_dir or DEFAULT_CONFIG_DIR
+            self.user_config_dir = user_config_dir or default_user_config_dir()
 
     @property
     def builtin_rules_path(self) -> Path:
-        return self.config_dir / "builtin_rules.yaml"
+        return self.builtin_config_dir / "builtin_rules.yaml"
 
     @property
     def user_rules_path(self) -> Path:
-        return self.config_dir / "user_rules.yaml"
+        return self.user_config_dir / "user_rules.yaml"
 
     def load_builtin_rules(self) -> list[CleanRule]:
         return self._load_rule_file(self.builtin_rules_path, source="builtin", strict=True)
@@ -61,7 +72,7 @@ class RuleLoader:
         return self.load_all_rules()
 
     def save_user_rules(self, rules: list[CleanRule]) -> None:
-        self.config_dir.mkdir(parents=True, exist_ok=True)
+        self.user_config_dir.mkdir(parents=True, exist_ok=True)
         existing_deleted = {
             rule.id: rule
             for rule in self.load_user_rules()
@@ -95,7 +106,7 @@ class RuleLoader:
             raise ValueError("自定义规则保存后重新加载数量不一致")
 
     def _ensure_user_rules_file(self) -> None:
-        self.config_dir.mkdir(parents=True, exist_ok=True)
+        self.user_config_dir.mkdir(parents=True, exist_ok=True)
         if not self.user_rules_path.exists():
             self.user_rules_path.write_text("rules: []\n", encoding="utf-8")
 

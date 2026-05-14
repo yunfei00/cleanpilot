@@ -8,15 +8,14 @@ from typing import Any
 from loguru import logger
 
 from cleanpilot.core.migration_models import CacheMigrationRecord
-from cleanpilot.core.path_utils import project_root
+from cleanpilot.core.path_utils import app_data_dir
 
 
 class MigrationRecordsRepository:
     """读写 data/migration_records.json（缓存迁移成功记录）。"""
 
     def __init__(self, records_path: Path | None = None) -> None:
-        root = project_root()
-        self.records_path = records_path or (root / "data" / "migration_records.json")
+        self.records_path = records_path or (app_data_dir() / "data" / "migration_records.json")
         self._lock = Lock()
 
     def _ensure_file(self) -> None:

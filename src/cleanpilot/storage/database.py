@@ -6,18 +6,20 @@ from pathlib import Path
 import yaml
 from loguru import logger
 
-from cleanpilot.core.path_utils import expand_env_vars, project_root
+from cleanpilot.core.path_utils import expand_env_vars, packaged_config_dir, user_config_dir
 
 
 def get_default_db_path() -> Path:
-    config_path = project_root() / "config" / "app_config.yaml"
     configured = r"%LOCALAPPDATA%\CleanPilot\cleanpilot.sqlite3"
-    if config_path.exists():
+    for config_path in (user_config_dir() / "app_config.yaml", packaged_config_dir() / "app_config.yaml"):
+        if not config_path.exists():
+            continue
         try:
             data = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
             configured = data.get("database", {}).get("path", configured)
+            break
         except yaml.YAMLError as exc:
-            logger.warning("读取数据库配置失败，使用默认路径: {}", exc)
+            logger.warning("Failed to read database config, using default path: {}", exc)
     return Path(expand_env_vars(configured)).expanduser().resolve(strict=False)
 
 

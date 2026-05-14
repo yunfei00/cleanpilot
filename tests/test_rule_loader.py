@@ -35,8 +35,8 @@ def test_load_builtin_rules() -> None:
     assert len(rules) >= 8
 
 
-def test_builtin_rules_have_required_fields() -> None:
-    rules = RuleLoader().load_rules()
+def test_builtin_rules_have_required_fields(tmp_path) -> None:
+    rules = RuleLoader(user_config_dir=tmp_path).load_rules()
 
     for rule in rules:
         assert rule.id
@@ -47,8 +47,8 @@ def test_builtin_rules_have_required_fields() -> None:
         assert rule.recommendation
 
 
-def test_builtin_rule_risk_levels_are_valid() -> None:
-    rules = RuleLoader().load_rules()
+def test_builtin_rule_risk_levels_are_valid(tmp_path) -> None:
+    rules = RuleLoader(user_config_dir=tmp_path).load_rules()
     valid = {"low", "medium", "high", "danger"}
 
     assert all(rule.risk_level in valid for rule in rules)
@@ -61,6 +61,18 @@ def test_missing_user_rules_file_returns_empty_and_creates_file(tmp_path) -> Non
 
     assert rules == []
     assert (tmp_path / "user_rules.yaml").exists()
+
+
+def test_default_user_rules_are_saved_under_local_app_data(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "LocalAppData"))
+    rule = make_rule()
+
+    RuleLoader().save_user_rules([rule])
+
+    user_rules_path = tmp_path / "LocalAppData" / "CleanPilot" / "config" / "user_rules.yaml"
+    assert user_rules_path.exists()
+    data = yaml.safe_load(user_rules_path.read_text(encoding="utf-8"))
+    assert [item["id"] for item in data["rules"]] == [rule.id]
 
 
 def test_save_and_reload_user_rules(tmp_path) -> None:

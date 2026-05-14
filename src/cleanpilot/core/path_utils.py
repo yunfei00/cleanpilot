@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from pathlib import Path
 
 
@@ -23,5 +24,21 @@ def expand_path(path: str) -> Path:
 
 
 def project_root() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parents[3]
 
+
+def app_data_dir() -> Path:
+    base = os.environ.get("LOCALAPPDATA")
+    if base:
+        return Path(base).expanduser() / "CleanPilot"
+    return Path.home() / "AppData" / "Local" / "CleanPilot"
+
+
+def packaged_config_dir() -> Path:
+    return project_root() / "config"
+
+
+def user_config_dir() -> Path:
+    return app_data_dir() / "config"
