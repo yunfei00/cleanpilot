@@ -10,18 +10,32 @@ QListWidget#Navigation {
     color: #dce3ea;
     border: none;
     padding: 12px 0;
+    outline: 0;
 }
 
 QListWidget#Navigation::item {
     min-height: 42px;
-    padding-left: 18px;
-    border-left: 3px solid transparent;
+    padding: 0 16px;
+    margin: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+}
+
+QListWidget#Navigation::item:hover {
+    background: #2f3e4f;
+    color: #ffffff;
 }
 
 QListWidget#Navigation::item:selected {
-    background: #344456;
+    background: #4d8fd9;
     color: #ffffff;
-    border-left: 3px solid #4d8fd9;
+    border: 1px solid #77a8e3;
+    font-weight: 600;
+}
+
+QListWidget#Navigation::item:selected:!active {
+    background: #4d8fd9;
+    color: #ffffff;
 }
 
 QWidget#StatCard {
