@@ -156,3 +156,27 @@ QWidget#GlobalTaskStatusBar {
 QWidget#GlobalTaskStatusBar QPushButton {
     padding: 5px 10px;
 }
+
+QWidget#DiskCanvas { background: #f3f6fa; color: #1c293e; }
+QFrame#DiskSurface { background: #ffffff; border: 1px solid #dce4ee; border-radius: 8px; }
+QScrollArea#DiskAdviceScroll, QWidget#DiskAdviceContent { background: #ffffff; }
+QLabel#DiskBrandIcon { background: #234d9b; color: #ffffff; border-radius: 7px; font-weight: 700; }
+QLabel#DiskHeading { font-size: 20px; font-weight: 700; }
+QLabel#DiskStrong, QLabel#DiskSection { font-weight: 700; }
+QLabel#DiskSection { font-size: 15px; }
+QLabel#DiskTitle { font-size: 22px; font-weight: 700; }
+QLabel#DiskMuted { color: #53637a; }
+QLabel#DiskBody { color: #384a63; }
+QPlainTextEdit#DiskPath { background: #f2f5f9; color: #4b5e78; border: none; padding: 5px; border-radius: 4px; }
+QLabel#DiskTag { padding: 7px 9px; border-radius: 4px; font-weight: 700; }
+QWidget#DiskCanvas QProgressBar { border: none; border-radius: 4px; background: #e8edf4; }
+QWidget#DiskCanvas QProgressBar::chunk { border-radius: 4px; background: #5281df; }
+QWidget#DiskCanvas QComboBox, QWidget#DiskCanvas QLineEdit { background: white; border: 1px solid #cad6e5; border-radius: 5px; padding: 7px 10px; }
+QPushButton#DiskPrimary { background: #235fcb; color: white; border-color: #235fcb; font-weight: 700; }
+QPushButton#DiskPrimary:hover { background: #1a4eaf; }
+QPushButton#DiskPrimary:disabled { background: #e9eef5; color: #68788d; border-color: #e0e7f0; }
+QPushButton#DiskFilter { background: #ffffff; border-color: transparent; }
+QPushButton#DiskFilter:checked { background: #e8f1ff; color: #184eab; font-weight: 700; }
+QWidget#DiskCanvas QTreeView { border: none; background: #ffffff; alternate-background-color: #f8fafd; outline: none; }
+QWidget#DiskCanvas QTreeView::item:selected { background: #e8f1ff; color: #1c293e; }
+QWidget#DiskCanvas QHeaderView::section { background: #f2f5fa; color: #435673; border: none; border-bottom: 1px solid #e2e9f3; padding: 8px 10px; }

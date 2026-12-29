@@ -8,10 +8,15 @@ from pathlib import Path
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+if __name__ == "__main__" and len(sys.argv) == 3 and sys.argv[1] == "--recycle-worker":
+    from cleanpilot.core.recycle_worker import recycle_from_file
+
+    raise SystemExit(recycle_from_file(Path(sys.argv[2])))
+
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
-from cleanpilot.ui.main_window import MainWindow
+from cleanpilot.ui.disk_window import DiskWindow
 
 
 def project_root() -> Path:
@@ -53,7 +58,7 @@ def create_application(argv: list[str] | None = None) -> QApplication:
 
 def main() -> int:
     app = create_application(sys.argv)
-    window = MainWindow()
+    window = DiskWindow()
     window.show()
 
     smoke_exit_ms = os.getenv("CLEANPILOT_SMOKE_EXIT_MS")

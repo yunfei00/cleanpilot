@@ -29,6 +29,7 @@ jobs:
 
       - name: Run checks
         run: |
+          python -c "import os, tomllib; from pathlib import Path; expected = 'v' + tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version']; actual = os.environ['GITHUB_REF_NAME']; assert expected == actual, f'Expected release tag {expected}, got {actual}'"
           python -m compileall -q src tests
           python -m pytest
 
@@ -54,6 +55,7 @@ jobs:
         run: |
           $required = @(
             "release/CleanPilot/CleanPilot.exe",
+            "release/CleanPilot/_internal/cleanpilot/resources/app.qss",
             "release/CleanPilot/config/app_config.yaml",
             "release/CleanPilot/config/builtin_rules.yaml",
             "release/CleanPilot/config/migration_rules.yaml",
@@ -65,13 +67,29 @@ jobs:
             }
           }
 
+      - name: Smoke test packaged executable
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          CLEANPILOT_SMOKE_EXIT_MS: '500'
+        run: |
+          $process = Start-Process -FilePath "release/CleanPilot/CleanPilot.exe" -WindowStyle Hidden -PassThru
+          if (-not $process.WaitForExit(15000)) {
+            $process.Kill()
+            throw "Packaged CleanPilot did not exit during smoke test"
+          }
+          if ($process.ExitCode -ne 0) {
+            throw "Packaged CleanPilot exited with code $($process.ExitCode)"
+          }
+
       - name: Archive package
         shell: pwsh
         run: |
-          Compress-Archive -Path "release/CleanPilot/*" -DestinationPath "release/CleanPilot-${{ github.ref_name }}-windows.zip" -Force
+          Compress-Archive -Path "release/CleanPilot/*" -DestinationPath "release/CleanPilot-$env:GITHUB_REF_NAME-windows.zip" -Force
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: release/CleanPilot-${{ github.ref_name }}-windows.zip
+          fail_on_unmatched_files: true
           generate_release_notes: true
