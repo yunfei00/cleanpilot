@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
+from typing import Callable
 
 from cleanpilot.core.path_utils import app_data_dir
 
@@ -41,7 +42,11 @@ def recycle_from_file(request: Path) -> int:
         pythoncom.CoUninitialize()
 
 
-def submit_recycle_batch(paths: list[str], stop: Event, timeout: float = 30) -> str | None:
+def submit_recycle_batch(
+    paths: list[str], stop: Event, *, on_wait: Callable[[int], None] | None = None,
+) -> str | None:
+    if stop.is_set():
+        return "已停止，未提交给 Windows 回收站"
     work = app_data_dir() / "recycle"
     work.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="batch-", dir=work) as directory:
@@ -53,13 +58,16 @@ def submit_recycle_batch(paths: list[str], stop: Event, timeout: float = 30) -> 
         command.extend(("--recycle-worker", str(request)))
         proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        deadline = time.monotonic() + timeout
+        started = time.monotonic()
+        last_elapsed = -1
         try:
             while proc.poll() is None:
+                elapsed = int(time.monotonic() - started)
+                if on_wait is not None and elapsed != last_elapsed:
+                    on_wait(elapsed)
+                    last_elapsed = elapsed
                 if stop.wait(.1):
                     return "已请求停止，Windows 未确认此项目是否移动"
-                if time.monotonic() >= deadline:
-                    return f"Windows 回收站超过 {timeout:g} 秒未响应，请重新扫描确认剩余项目"
             return None if proc.returncode == 0 else "Windows 未能完成移动，文件可能正在使用或回收站不可用"
         finally:
             if proc.poll() is None:

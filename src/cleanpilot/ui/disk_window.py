@@ -663,8 +663,6 @@ class DiskWindow(QMainWindow):
         text = f"{prefix}已移到回收站 {len(moved)} 项"
         if failures:
             text += f" · 跳过 {len(failures)} 项，悬停查看原因"
-            if any("回收站超过" in reason for _, reason in failures):
-                text += " · 回收站超时"
         self.recycle_notice.setText(text)
         self.recycle_notice.setToolTip("\n".join(f"{entry.path}：{reason}" for entry, reason in failures[:20]))
 

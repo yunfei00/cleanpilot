@@ -187,13 +187,24 @@ def test_model_timeout_is_distinguished_from_connection_refused(monkeypatch):
 
 
 @pytest.mark.parametrize("cancelled", [False, True])
-def test_unresponsive_recycle_worker_is_stopped(monkeypatch, tmp_path, cancelled):
+def test_recycle_worker_can_wait_past_old_timeout_or_be_stopped(monkeypatch, tmp_path, cancelled):
+    elapsed = 0
+    stop = Event()
+
+    def wait(seconds):
+        nonlocal elapsed
+        elapsed += 10
+        if cancelled and elapsed >= 40:
+            stop.set()
+        return stop.is_set()
+
     class Process:
         killed = False
         waited = False
+        returncode = 0
 
         def poll(self):
-            return None
+            return None if elapsed < 50 else self.returncode
 
         def kill(self):
             self.killed = True
@@ -204,9 +215,13 @@ def test_unresponsive_recycle_worker_is_stopped(monkeypatch, tmp_path, cancelled
     process = Process()
     monkeypatch.setattr(recycle_worker, "app_data_dir", lambda: tmp_path)
     monkeypatch.setattr(recycle_worker.subprocess, "Popen", lambda *_args, **_options: process)
-    stop = Event()
+    monkeypatch.setattr(recycle_worker.time, "monotonic", lambda: elapsed)
+    monkeypatch.setattr(stop, "wait", wait)
+    observed = []
+    result = recycle_worker.submit_recycle_batch(["example"], stop, on_wait=observed.append)
     if cancelled:
-        stop.set()
-    result = recycle_worker.submit_recycle_batch(["example"], stop, timeout=0)
-    assert ("停止" if cancelled else "未响应") in result
-    assert process.killed and process.waited
+        assert "停止" in result and process.killed
+    else:
+        assert result is None and not process.killed
+        assert observed == [0, 10, 20, 30, 40]
+    assert process.waited
