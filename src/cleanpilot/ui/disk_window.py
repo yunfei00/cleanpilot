@@ -11,7 +11,7 @@ from threading import Event
 from PySide6.QtCore import QDir, QItemSelectionModel, QPoint, QSettings, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QTextOption
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame,
+    QAbstractItemView, QComboBox, QDialog, QFileDialog, QFrame,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMessageBox,
     QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSplitter, QStyle,
     QVBoxLayout, QWidget,
@@ -453,6 +453,9 @@ class DiskWindow(QMainWindow):
             widget.setVisible(entry is not None)
         self.open_button.setEnabled(entry is not None)
         self.ai_button.setVisible(self.config.enabled)
+        if self.config.enabled:
+            self.ai_button.setToolTip("向本机模型发送项目路径和大小" if self.config.on_this_computer
+                                      else "向已配置的模型发送脱敏路径和大小")
         self.ai_button.setEnabled(entry is not None and self.task is None)
         if entry is None:
             return
@@ -532,12 +535,7 @@ class DiskWindow(QMainWindow):
             return
         config = self.config
         items = [(entry, self.policy.classify(entry))]
-        if config.on_this_computer:
-            payload = summary(items, local=True)
-        else:
-            payload = self.confirm_model_payload(config.base_url(), items)
-            if payload is None:
-                return
+        payload = summary(items, local=config.on_this_computer, include_paths=True)
         self.status.setText("正在生成解释…")
 
         def complete(answers):
@@ -546,33 +544,6 @@ class DiskWindow(QMainWindow):
             self.render_details()
 
         self.start_task(lambda _: explain(config, payload, 1), complete, error=self.status.setText)
-
-    def confirm_model_payload(self, endpoint, items):
-        dialog, layout, text = self.confirm_dialog("发送给模型", f"将以下摘要发送到 {endpoint}。", summary(items, False))
-        paths = QCheckBox("包含脱敏路径（可能仍包含个人文件夹名称）")
-        layout.insertWidget(1, paths)
-        paths.toggled.connect(lambda enabled: text.setPlainText(summary(items, False, enabled)))
-        self.confirm_buttons(dialog, layout, "发送")
-        return text.toPlainText() if dialog.exec() == QDialog.DialogCode.Accepted else None
-
-    def confirm_dialog(self, title, message, details):
-        dialog = QDialog(self)
-        dialog.setWindowTitle(title)
-        dialog.resize(640, 370)
-        layout = QVBoxLayout(dialog)
-        layout.addWidget(label(message, wrap=True))
-        text = QPlainTextEdit(details, readOnly=True)
-        layout.addWidget(text)
-        return dialog, layout, text
-
-    @staticmethod
-    def confirm_buttons(dialog, layout, action):
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
-        buttons.addButton(action, QDialogButtonBox.ButtonRole.AcceptRole)
-        buttons.accepted.connect(dialog.accept)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
 
     def recycle_selected(self):
         self.recycle(self.selected_for_recycle())

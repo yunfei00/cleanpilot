@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cleanpilot"
-version = "1.0.1"
+version = "1.0.2"
 description = "CleanPilot - Windows disk cleanup assistant"
 readme = "README.md"
 requires-python = ">=3.11"

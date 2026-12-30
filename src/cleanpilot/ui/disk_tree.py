@@ -142,7 +142,7 @@ class DiskTreeModel(QAbstractItemModel):
             if col == 3:
                 if self.policy.can_empty(entry):
                     return "将已扫描的内容移到回收站，保留此文件夹"
-                return "移到回收站" if self.policy.selectable(entry) else "此项目不可直接删除"
+                return self.policy.recycle_block_reason(entry) or "移到回收站"
             return entry.path
         if col == 0 and role == Qt.ItemDataRole.CheckStateRole and self.policy.selectable(entry):
             return Qt.CheckState.Checked if entry in self.checked else Qt.CheckState.Unchecked
@@ -274,11 +274,13 @@ class DiskUsageDelegate(QStyledItemDelegate):
             painter.drawRoundedRect(tag, 4, 4)
             painter.setPen(QColor(fg))
             painter.drawText(tag, Qt.AlignmentFlag.AlignCenter, index.data())
-        elif (empty := index.data(CAN_EMPTY)) or index.data(CAN_RECYCLE):
+        elif (empty := index.data(CAN_EMPTY)) or index.data(CAN_RECYCLE) or index.model().logical_sizes:
             rect = self.button_rect(option.rect)
-            painter.setPen(QColor("#e6c9c9"))
-            painter.setBrush(QColor("#fff3f3" if option.state & QStyle.StateFlag.State_MouseOver else "#ffffff"))
+            enabled = (empty or index.data(CAN_RECYCLE)) and bool(option.state & QStyle.StateFlag.State_Enabled)
+            painter.setPen(QColor("#e6c9c9" if enabled else "#dde3eb"))
+            hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
+            painter.setBrush(QColor(("#fff3f3" if hover else "#ffffff") if enabled else "#f1f4f8"))
             painter.drawRoundedRect(rect, 5, 5)
-            painter.setPen(QColor("#a02b2b"))
+            painter.setPen(QColor("#a02b2b" if enabled else "#6a7788"))
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "清空" if empty else "删除")
         painter.restore()

@@ -36,8 +36,9 @@ UNKNOWN = Advice("未识别项目", "先确认", "仅凭扫描结果无法确认
 SKIPPED = Advice("扫描受限", "建议保留", "此项目可能是链接、共享分配的文件，或扫描时无法完整访问。",
                  "占用统计可能不完整，请先在资源管理器中确认。")
 
-SYSTEM_NAMES = {"windows", "program files", "program files (x86)", "programdata", "system volume information",
-                "$recycle.bin", "pagefile.sys", "swapfile.sys", "hiberfil.sys", "boot", "efi", "recovery"}
+SYSTEM_DIRECTORIES = {"Windows", "Program Files", "Program Files (x86)", "ProgramData", "Boot", "EFI", "Recovery"}
+VOLUME_DIRECTORIES = {"system volume information", "$recycle.bin"}
+VOLUME_FILES = {"pagefile.sys", "swapfile.sys", "hiberfil.sys"}
 
 
 def path_key(path: str) -> str:
@@ -61,8 +62,13 @@ def cache_roots() -> dict[str, Advice]:
 class DiskPolicy:
     def __init__(self) -> None:
         self.caches = cache_roots()
+        system_drive = os.environ.get("SystemDrive", "C:").rstrip("\\/") + "\\"
+        self.system_trees = {path_key(ntpath.join(system_drive, directory)) for directory in SYSTEM_DIRECTORIES}
+        self.system_trees.update(path_key(p) for p in (os.environ.get("SystemRoot"), os.environ.get("ProgramFiles"),
+                                 os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramData"), os.environ.get("ProgramW6432"))
+                                 if p and ntpath.isabs(p))
         self.protected_trees = {
-            path_key(p) for p in (str(app_data_dir()), os.environ.get("SystemRoot", ""),
+            path_key(p) for p in (str(app_data_dir()),
                                   str(project_root()) if getattr(sys, "frozen", False) else "")
             if p and ntpath.isabs(p)
         }
@@ -90,7 +96,7 @@ class DiskPolicy:
         path = ntpath.normcase(ntpath.normpath(entry.path))
         _, tail = ntpath.splitdrive(path)
         parts = tail.strip("\\").split("\\")
-        if parts[0] in SYSTEM_NAMES:
+        if self.is_system_path(path):
             return PROTECTED
         for root, advice in self.caches.items():
             if path == root or path.startswith(root + "\\"):
@@ -103,25 +109,36 @@ class DiskPolicy:
             return PERSONAL
         return UNKNOWN
 
-    def selectable(self, entry: DiskEntry) -> bool:
-        if entry.blocked or entry.parent is None:
-            return False
+    def is_system_path(self, path: str) -> bool:
+        _, tail = ntpath.splitdrive(path)
+        first, _, rest = tail.strip("\\").partition("\\")
+        return (first in VOLUME_DIRECTORIES or (not rest and first in VOLUME_FILES)
+                or any(path == root or path.startswith(root + "\\") for root in self.system_trees))
+
+    def recycle_block_reason(self, entry: DiskEntry) -> str | None:
         path = path_key(entry.path)
         drive, tail = ntpath.splitdrive(path)
         parts = tail.strip("\\").split("\\")
-        if len(drive) != 2 or not drive.endswith(":") or not tail or parts[0] in SYSTEM_NAMES:
-            return False
+        if self.is_system_path(path):
+            return "受保护的 Windows 系统位置"
+        if entry.blocked:
+            return "扫描受限，或项目是链接、共享分配文件"
+        if entry.parent is None or len(drive) != 2 or not drive.endswith(":") or not tail:
+            return "此位置不能直接移到回收站"
         if path in self.preserved_roots or any(
             path == root or path.startswith(root + "\\") or root.startswith(path + "\\")
-            for root in self.protected_trees
+            for root in self.protected_trees | self.system_trees
         ):
-            return False
+            return "此目录受保护，需要保留"
         if entry.directory and (
             (parts[0] == "users" and len(parts) <= 2)
             or any(root.startswith(path + "\\") for root in self.preserved_roots)
         ):
-            return False
-        return True
+            return "此目录包含需要保留的位置"
+        return None
+
+    def selectable(self, entry: DiskEntry) -> bool:
+        return self.recycle_block_reason(entry) is None
 
     def can_empty(self, entry: DiskEntry) -> bool:
         if not entry.directory or entry.blocked or not entry.children:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import json
 from threading import Event
 from time import monotonic, sleep
 
@@ -13,6 +14,34 @@ from cleanpilot.core.disk_usage import DiskEntry, DiskScan, scan_local
 from cleanpilot.services.disk_model import ModelConfig
 from cleanpilot.ui import disk_window
 from cleanpilot.ui.disk_tree import CAN_EMPTY, CAN_RECYCLE
+
+
+def test_remote_explanation_sends_redacted_path_without_dialog(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    config = ModelConfig("compatible", "https://example.invalid/v1", "test-model")
+    monkeypatch.setattr(disk_window, "read_model", lambda _: config)
+    app = QApplication.instance() or QApplication([])
+    window = disk_window.DiskWindow()
+    directory = DiskEntry(r"C:\Users\SampleUser\Downloads", True)
+    window.current = DiskEntry("private-file.zip", False, logical=4096, parent=directory)
+
+    def start_task(operation, complete, **_options):
+        complete(operation(lambda _: None))
+
+    def explain(received_config, payload, count):
+        assert received_config == config and count == 1
+        assert json.loads(payload)[0]["path"] == r"<磁盘>\Users\<用户>\Downloads\<文件>.zip"
+        assert app.activeModalWidget() is None
+        return [("用途", "建议", "影响")]
+
+    monkeypatch.setenv("USERPROFILE", r"C:\Users\DifferentUser")
+    monkeypatch.setattr(window, "start_task", start_task)
+    monkeypatch.setattr(disk_window, "explain", explain)
+    try:
+        window.explain_selected()
+        assert window.what.text() == "用途"
+    finally:
+        window.close()
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows cache policy")
@@ -228,26 +257,39 @@ def test_checkbox_and_actual_shift_range_are_both_recycled(monkeypatch, tmp_path
 
 def test_large_files_view_sorts_and_filters_logical_size(monkeypatch):
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    monkeypatch.setenv("SystemDrive", "C:")
     monkeypatch.setattr(disk_window, "read_model", lambda _: ModelConfig())
     app = QApplication.instance() or QApplication([])
     window = disk_window.DiskWindow()
     mib = 1024**2
     root = DiskEntry("D:\\", True)
-    folder = DiskEntry("archives", True, logical=1000 * mib, parent=root)
+    folder = DiskEntry("Recovery", True, logical=1000 * mib, parent=root)
     large = DiskEntry("large.iso", False, logical=200 * mib, allocated=mib, parent=folder)
+    protected = DiskEntry("pagefile.sys", False, logical=110 * mib, parent=root)
     middle = DiskEntry("middle.zip", False, logical=101 * mib, allocated=300 * mib, parent=root)
     equal = DiskEntry("equal.bin", False, logical=100 * mib, parent=root)
     folder.children = [large]
-    root.children = [folder, middle, equal]
+    root.children = [folder, middle, equal, protected]
     window.scan = DiskScan(root, "test")
-    window.files = sorted((middle, large, equal), key=window.file_order)
+    window.files = sorted((middle, large, equal, protected), key=window.file_order)
     window.files_button.click()
+    clicks = []
+    window.tree.itemDelegate().recycle_requested.connect(clicks.append)
+    monkeypatch.setattr(window, "recycle", lambda *_args, **_kwargs: None)
+    window.show()
+    app.processEvents()
     try:
-        assert window.model.top == [large, middle, equal]
+        assert window.model.top == [large, protected, middle, equal]
         assert window.model.index(0, 1).data().startswith("200")
         assert window.model.index(0, 3).data(CAN_RECYCLE)
         assert window.model.index(0, 0).data(Qt.ItemDataRole.CheckStateRole) == Qt.CheckState.Unchecked
+        assert not window.model.index(1, 3).data(CAN_RECYCLE)
+        assert "系统" in window.model.index(1, 3).data(Qt.ItemDataRole.ToolTipRole)
+        for row in (1, 0):
+            rect = window.tree.visualRect(window.model.index(row, 3))
+            QTest.mouseClick(window.tree.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+        assert clicks == [large]
         window.large_size_filter.setCurrentIndex(1)
-        assert window.model.top == [large, middle]
+        assert window.model.top == [large, protected, middle]
     finally:
         window.close()

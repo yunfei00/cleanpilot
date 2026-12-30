@@ -11,7 +11,7 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox
 
-from cleanpilot.core.disk_advice import DiskPolicy, verified_info, verify_folder_contents
+from cleanpilot.core.disk_advice import DiskPolicy, PROTECTED, verified_info, verify_folder_contents
 from cleanpilot.core.disk_usage import DiskEntry, ScanCancelled, parse_windirstat_csv, scan_local
 from cleanpilot.core import recycle_worker
 from cleanpilot.services.disk_model import ModelConfig, explain, request_json, summary
@@ -142,6 +142,21 @@ def test_manual_folder_recycling_rejects_new_files_and_protected_paths(monkeypat
     assert not policy.selectable(system)
     assert not policy.selectable(DiskEntry("file.dll", False, parent=system))
     assert not policy.selectable(DiskEntry("link", True, blocked=True, parent=root))
+
+
+def test_system_protection_uses_actual_locations(monkeypatch):
+    monkeypatch.setenv("SystemDrive", "C:")
+    monkeypatch.setenv("SystemRoot", r"C:\Windows")
+    monkeypatch.setenv("ProgramFiles", r"E:\Installed Apps")
+    policy = DiskPolicy()
+    for drive, directory, protected in (
+        ("D:", "Recovery", False), ("D:", "Windows", False), ("C:", "Windows", True),
+        ("E:", "Installed Apps", True), ("D:", "$Recycle.Bin", True),
+    ):
+        parent = DiskEntry(drive + "\\" + directory, True)
+        entry = DiskEntry("download.iso", False, parent=parent)
+        assert (policy.classify(entry) == PROTECTED) is protected
+        assert policy.selectable(entry) is not protected
 
 
 def test_online_summary_omits_paths_and_replies_use_item_ids(monkeypatch, tmp_path):
