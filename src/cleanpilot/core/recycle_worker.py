@@ -1,16 +1,46 @@
 from __future__ import annotations
 
 import json
-import os
+import re
 import subprocess
 import sys
-import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 from threading import Event
-from typing import Callable
 
 from cleanpilot.core.path_utils import app_data_dir
+
+
+def recycle_bin_root(target: str) -> str | None:
+    root = PureWindowsPath(target).anchor
+    return root if re.fullmatch(r"[A-Za-z]:\\", root) else None
+
+
+def empty_recycle_bin(root: str) -> bool:
+    if not root or recycle_bin_root(root) != root:
+        raise ValueError("请选择要清空回收站的盘符")
+
+    from ctypes import FormatError, windll
+    from ctypes.wintypes import DWORD, HWND, LONG, LPCWSTR
+
+    import pythoncom
+    from win32com.shell import shell, shellcon
+
+    pythoncom.CoInitialize()
+    try:
+        _, count = shell.SHQueryRecycleBin(root)
+        if not count:
+            return False
+        flags = shellcon.SHERB_NOCONFIRMATION | shellcon.SHERB_NOPROGRESSUI | shellcon.SHERB_NOSOUND
+        empty = windll.shell32.SHEmptyRecycleBinW
+        empty.argtypes = (HWND, LPCWSTR, DWORD)
+        empty.restype = LONG
+        result = empty(None, root, flags)
+        if result < 0:
+            raise OSError(f"{FormatError(result).strip()} (0x{result & 0xFFFFFFFF:08X})")
+        return True
+    finally:
+        pythoncom.CoUninitialize()
 
 
 def recycle_from_file(request: Path) -> int:
@@ -42,9 +72,7 @@ def recycle_from_file(request: Path) -> int:
         pythoncom.CoUninitialize()
 
 
-def submit_recycle_batch(
-    paths: list[str], stop: Event, *, on_wait: Callable[[int], None] | None = None,
-) -> str | None:
+def submit_recycle_batch(paths: list[str], stop: Event) -> str | None:
     if stop.is_set():
         return "已停止，未提交给 Windows 回收站"
     work = app_data_dir() / "recycle"
@@ -58,14 +86,8 @@ def submit_recycle_batch(
         command.extend(("--recycle-worker", str(request)))
         proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        started = time.monotonic()
-        last_elapsed = -1
         try:
             while proc.poll() is None:
-                elapsed = int(time.monotonic() - started)
-                if on_wait is not None and elapsed != last_elapsed:
-                    on_wait(elapsed)
-                    last_elapsed = elapsed
                 if stop.wait(.1):
                     return "已请求停止，Windows 未确认此项目是否移动"
             return None if proc.returncode == 0 else "Windows 未能完成移动，文件可能正在使用或回收站不可用"

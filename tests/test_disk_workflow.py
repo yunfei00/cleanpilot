@@ -215,13 +215,48 @@ def test_recycle_worker_can_wait_past_old_timeout_or_be_stopped(monkeypatch, tmp
     process = Process()
     monkeypatch.setattr(recycle_worker, "app_data_dir", lambda: tmp_path)
     monkeypatch.setattr(recycle_worker.subprocess, "Popen", lambda *_args, **_options: process)
-    monkeypatch.setattr(recycle_worker.time, "monotonic", lambda: elapsed)
     monkeypatch.setattr(stop, "wait", wait)
-    observed = []
-    result = recycle_worker.submit_recycle_batch(["example"], stop, on_wait=observed.append)
+    result = recycle_worker.submit_recycle_batch(["example"], stop)
     if cancelled:
         assert "停止" in result and process.killed
+        assert elapsed == 40
     else:
         assert result is None and not process.killed
-        assert observed == [0, 10, 20, 30, 40]
+        assert elapsed == 50
     assert process.waited
+
+
+@pytest.mark.parametrize("target", [None, "", "C:", r"C:\Users", r"\\server\share"])
+def test_empty_recycle_bin_rejects_non_drive_roots(target):
+    with pytest.raises(ValueError, match="盘符"):
+        recycle_worker.empty_recycle_bin(target)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows Shell")
+@pytest.mark.parametrize(("count", "result"), [(0, 0), (3, 0), (3, -2147024891)])
+def test_empty_recycle_bin_targets_only_requested_drive(monkeypatch, count, result):
+    from ctypes import windll
+
+    from win32com.shell import shell, shellcon
+
+    root = "D:\\"
+    queries, emptied = [], []
+
+    def query(path):
+        queries.append(path)
+        return count * 4096, count
+
+    def empty(*args):
+        emptied.append(args)
+        return result
+
+    monkeypatch.setattr(shell, "SHQueryRecycleBin", query)
+    monkeypatch.setattr(windll.shell32, "SHEmptyRecycleBinW", empty)
+    if result < 0:
+        with pytest.raises(OSError, match="0x80070005"):
+            recycle_worker.empty_recycle_bin(root)
+    else:
+        assert recycle_worker.empty_recycle_bin(root) == bool(count)
+    assert queries == [root]
+    flags = shellcon.SHERB_NOCONFIRMATION | shellcon.SHERB_NOPROGRESSUI | shellcon.SHERB_NOSOUND
+    assert emptied == ([(None, root, flags)] if count else [])

@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from cleanpilot.core.disk_advice import DiskPolicy, fingerprint, recycle_entries, verified_info
 from cleanpilot.core.disk_usage import DiskEntry, DiskScan, ScanCancelled, scan_disk, sort_entries
+from cleanpilot.core.recycle_worker import empty_recycle_bin, recycle_bin_root
 from cleanpilot.core.size_utils import format_bytes
 from cleanpilot.services.disk_model import explain, summary
 from cleanpilot.ui.disk_settings import DiskSettings, Task, read_model
@@ -57,6 +58,9 @@ class DiskWindow(QMainWindow):
         self.task: Task | None = None
         self.stop: Event | None = None
         self.recycle_stop: Event | None = None
+        self.recycle_started: float | None = None
+        self.recycle_timer = QTimer(self, interval=1000)
+        self.recycle_timer.timeout.connect(self.update_recycle_elapsed)
         self.expanded_entries: set[DiskEntry] = set()
         self.answers: dict[DiskEntry, tuple[str, str, str]] = {}
         self.clean_only = False
@@ -229,13 +233,19 @@ class DiskWindow(QMainWindow):
         footer = QHBoxLayout()
         self.selection = label("已选 0 项", "DiskMuted")
         self.recycle_notice = label(role="DiskMuted", wrap=True)
+        self.recycle_elapsed = label(role="DiskMuted")
+        self.recycle_elapsed.setFixedWidth(self.recycle_elapsed.fontMetrics().horizontalAdvance("已用时 00:00:00") + 6)
+        self.recycle_elapsed.hide()
         footer.addWidget(self.selection)
         footer.addWidget(self.recycle_notice, 1)
+        footer.addWidget(self.recycle_elapsed)
         self.trash = button("移到回收站", self.recycle_selected, "DiskPrimary")
+        self.empty_trash = button("清空回收站", self.empty_selected_recycle_bin)
         self.cancel_recycle = button("停止清理", self.stop_recycle)
         self.cancel_recycle.hide()
         footer.addWidget(self.cancel_recycle)
         footer.addWidget(self.trash)
+        footer.addWidget(self.empty_trash)
         layout.addLayout(footer)
 
         previous = self.settings.value("disk/target", os.environ.get("SystemDrive", "C:") + "\\", type=str)
@@ -267,6 +277,7 @@ class DiskWindow(QMainWindow):
         self.model.checked.clear()
         self.recycle_notice.clear()
         self.recycle_notice.setToolTip("")
+        self.recycle_elapsed.hide()
         self.refresh_tree()
         self.update_capacity()
         self.status.setText("尚未扫描")
@@ -349,6 +360,10 @@ class DiskWindow(QMainWindow):
         self.task = None
         self.stop = None
         self.recycle_stop = None
+        if self.recycle_started is not None:
+            self.update_recycle_elapsed()
+            self.recycle_timer.stop()
+            self.recycle_started = None
         self.cancel_recycle.hide()
         self.scan_button.setText("重新扫描" if self.scan else "开始扫描")
         self.set_busy(False)
@@ -484,6 +499,9 @@ class DiskWindow(QMainWindow):
         size = format_bytes(sum(entry.size for entry in entries))
         self.selection.setText(f"已选 {len(entries)} 项" + (f" · {size}" if entries else ""))
         self.trash.setEnabled(bool(entries) and self.task is None)
+        root = self.selected_recycle_bin_root()
+        self.empty_trash.setEnabled(root is not None and self.task is None)
+        self.empty_trash.setToolTip(f"清空 {root[:2]} 回收站中的所有项目" if root else "请选择 Windows 盘符")
         self.ai_button.setEnabled(self.current is not None and self.task is None)
 
     def selected_for_recycle(self):
@@ -548,6 +566,48 @@ class DiskWindow(QMainWindow):
     def recycle_selected(self):
         self.recycle(self.selected_for_recycle())
 
+    def selected_recycle_bin_root(self):
+        return recycle_bin_root(self.drives.currentData() or "") if os.name == "nt" else None
+
+    def empty_selected_recycle_bin(self):
+        root = self.selected_recycle_bin_root()
+        if self.task is not None or root is None:
+            return
+        drive = root[:2]
+        choice = QMessageBox.warning(
+            self, "清空回收站", f"要永久删除 {drive} 回收站中的所有项目吗？此操作无法撤销。",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+        )
+        if choice != QMessageBox.StandardButton.Yes:
+            return
+        self.recycle_notice.setText(f"正在清空 {drive} 回收站…")
+        self.recycle_notice.setToolTip("")
+        self.start_recycle_clock()
+
+        def complete(emptied):
+            self.update_capacity()
+            self.recycle_notice.setText(f"{drive} 回收站已清空" if emptied else f"{drive} 回收站已经是空的")
+
+        def failed(message):
+            self.update_capacity()
+            self.recycle_notice.setText(f"未能清空 {drive} 回收站，悬停查看原因")
+            self.recycle_notice.setToolTip(message)
+
+        self.start_task(lambda _: empty_recycle_bin(root), complete, error=failed)
+
+    def start_recycle_clock(self):
+        self.recycle_started = time.monotonic()
+        self.update_recycle_elapsed()
+        self.recycle_elapsed.show()
+        self.recycle_timer.start()
+
+    def update_recycle_elapsed(self):
+        if self.recycle_started is None:
+            return
+        minutes, seconds = divmod(int(time.monotonic() - self.recycle_started), 60)
+        elapsed = f"{minutes:02d}:{seconds:02d}" if minutes < 60 else f"{minutes // 60:02d}:{minutes % 60:02d}:{seconds:02d}"
+        self.recycle_elapsed.setText(f"已用时 {elapsed}")
+
     def recycle_one(self, entry):
         if self.policy.can_empty(entry):
             self.recycle(list(entry.children), empty_folder=entry)
@@ -557,6 +617,7 @@ class DiskWindow(QMainWindow):
     def recycle(self, entries, *, empty_folder=None):
         if not entries or self.task is not None:
             return
+        self.start_recycle_clock()
         states = {entry: self.model.checked[entry] for entry in entries if entry in self.model.checked}
         recorded = {entry: state for entry, state in states.items() if isinstance(state, tuple)}
         rejected = {entry: state for entry, state in states.items() if isinstance(state, str)}

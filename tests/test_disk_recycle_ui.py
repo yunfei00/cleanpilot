@@ -4,16 +4,88 @@ import os
 import json
 from threading import Event
 from time import monotonic, sleep
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QItemSelectionModel, QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from cleanpilot.core.disk_usage import DiskEntry, DiskScan, scan_local
 from cleanpilot.services.disk_model import ModelConfig
 from cleanpilot.ui import disk_window
 from cleanpilot.ui.disk_tree import CAN_EMPTY, CAN_RECYCLE
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows Recycle Bin")
+def test_empty_recycle_bin_confirms_scope_and_runs_in_background(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    monkeypatch.setattr(disk_window, "read_model", lambda _: ModelConfig())
+    app = QApplication.instance() or QApplication([])
+    window = disk_window.DiskWindow()
+    target = r"C:\Users\Example\AppData\Local\Temp"
+    window.drives.addItem(target, target)
+    window.drives.setCurrentIndex(window.drives.count() - 1)
+    chosen = QMessageBox.StandardButton.No
+    release = Event()
+
+    def confirm(_window, title, text, _buttons, default):
+        assert title == "清空回收站" and "C: " in text and "永久删除" in text
+        assert default == QMessageBox.StandardButton.No
+        return chosen
+
+    def empty(root):
+        assert root == "C:\\"
+        assert release.wait(3)
+        return True
+
+    monkeypatch.setattr(QMessageBox, "warning", confirm)
+    monkeypatch.setattr(disk_window, "empty_recycle_bin", empty)
+    try:
+        assert window.empty_trash.isEnabled() and not window.trash.isEnabled()
+        window.empty_trash.click()
+        assert window.task is None and window.recycle_notice.text() == ""
+
+        chosen = QMessageBox.StandardButton.Yes
+        window.empty_trash.click()
+        assert window.task is not None and not window.empty_trash.isEnabled()
+        assert window.recycle_timer.isActive()
+        release.set()
+    finally:
+        release.set()
+        deadline = monotonic() + 3
+        while window.task is not None and monotonic() < deadline:
+            app.processEvents()
+            sleep(.01)
+        window.close()
+    assert window.task is None and window.empty_trash.isEnabled()
+    assert not window.recycle_timer.isActive()
+    assert window.recycle_notice.text() == "C: 回收站已清空"
+
+
+def test_recycle_elapsed_is_cumulative_across_batch_progress(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    monkeypatch.setattr(disk_window, "read_model", lambda _: ModelConfig())
+    now = 100.0
+    monkeypatch.setattr(disk_window, "time", SimpleNamespace(monotonic=lambda: now))
+    app = QApplication.instance() or QApplication([])
+    window = disk_window.DiskWindow()
+    window.recycle_stop = Event()
+    try:
+        window.start_recycle_clock()
+        assert window.recycle_elapsed.text() == "已用时 00:00"
+        now = 140
+        window.recycle_timer.timeout.emit()
+        window.recycle_progress("Windows 正在准备或移动 · 已处理 32 / 65")
+        assert window.recycle_elapsed.text() == "已用时 00:40"
+        now = 162
+        window.recycle_progress("Windows 正在准备或移动 · 已处理 64 / 65")
+        window.recycle_timer.timeout.emit()
+        assert window.recycle_elapsed.text() == "已用时 01:02"
+        assert window.recycle_notice.text().endswith("64 / 65")
+    finally:
+        window.recycle_timer.stop()
+        window.close()
 
 
 def test_remote_explanation_sends_redacted_path_without_dialog(monkeypatch):

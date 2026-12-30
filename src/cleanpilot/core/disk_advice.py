@@ -249,12 +249,9 @@ def recycle_entries(selected: dict[DiskEntry, tuple[int, ...]], policy: DiskPoli
                 batch.append(entry)
         if not batch or stop.is_set():
             continue
-        def waiting(elapsed: int) -> None:
-            minutes, seconds = divmod(elapsed, 60)
-            progress(f"Windows 正在准备或移动 · 本批已等 {minutes:02d}:{seconds:02d} · 已处理 {start} / {total}")
-
+        progress(f"Windows 正在准备或移动 · 已处理 {start} / {total}")
         try:
-            problem = submit_recycle_batch([entry.path for entry in batch], stop, on_wait=waiting)
+            problem = submit_recycle_batch([entry.path for entry in batch], stop)
         except OSError as exc:
             problem = str(exc)
         for entry in batch:
