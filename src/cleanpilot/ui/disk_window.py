@@ -524,6 +524,7 @@ class DiskWindow(QMainWindow):
             self.config = dialog.config
             self.render_details()
             self.refresh_selection()
+            self.status.setText(f"模型设置已保存 · {self.config.model}" if self.config.enabled else "设置已保存 · AI 已关闭")
 
     def explain_selected(self):
         entry = self.current
@@ -531,8 +532,9 @@ class DiskWindow(QMainWindow):
             return
         config = self.config
         items = [(entry, self.policy.classify(entry))]
-        payload = summary(items, config.provider == "ollama")
-        if config.provider == "compatible":
+        if config.on_this_computer:
+            payload = summary(items, local=True)
+        else:
             payload = self.confirm_model_payload(config.base_url(), items)
             if payload is None:
                 return

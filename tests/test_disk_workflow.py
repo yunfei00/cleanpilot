@@ -8,10 +8,63 @@ from urllib.error import URLError
 
 import pytest
 
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox
+
 from cleanpilot.core.disk_advice import DiskPolicy, verified_info, verify_folder_contents
 from cleanpilot.core.disk_usage import DiskEntry, ScanCancelled, parse_windirstat_csv, scan_local
 from cleanpilot.core import recycle_worker
 from cleanpilot.services.disk_model import ModelConfig, explain, request_json, summary
+from cleanpilot.services import disk_model
+from cleanpilot.ui.disk_settings import DiskSettings, read_model
+
+
+@pytest.mark.parametrize("address", ["http://192.168.1.10:11434", "http://[fd00::10]:11434/v1", "http://ollama.home:11434/v1/"])
+def test_ollama_accepts_remote_servers(address):
+    config = ModelConfig("ollama", address, "llama")
+    assert config.enabled and not config.on_this_computer
+    assert config.base_url() == address.rstrip("/").removesuffix("/v1") + "/v1"
+    assert ModelConfig("ollama", "http://127.0.0.1:11434", "llama").on_this_computer
+
+
+@pytest.mark.parametrize("address", ["http://0.0.0.0:11434", "http://192.168.1.999:11434", "http://192.168.1.10:99999", "ftp://192.168.1.10"])
+def test_ollama_rejects_invalid_endpoints(address):
+    assert not ModelConfig("ollama", address, "llama").enabled
+
+
+def test_compatible_model_save_and_reopen(monkeypatch, tmp_path):
+    import sys
+    from types import SimpleNamespace
+
+    credential = {}
+
+    def write(value, _flags):
+        credential.update(value)
+        # Win32 CredWrite accepts text while CredRead returns the raw UTF-16 bytes.
+        credential["CredentialBlob"] = value["CredentialBlob"].encode("utf-16-le")
+
+    monkeypatch.setitem(sys.modules, "pywintypes", SimpleNamespace(error=OSError))
+    monkeypatch.setitem(sys.modules, "win32cred", SimpleNamespace(CRED_TYPE_GENERIC=1, CRED_PERSIST_LOCAL_MACHINE=2,
+                         CredWrite=write, CredRead=lambda *_: credential))
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
+    path = tmp_path / "settings.ini"
+    settings = QSettings(str(path), QSettings.Format.IniFormat)
+    dialog = DiskSettings(settings, ModelConfig())
+    dialog.provider.setCurrentIndex(dialog.provider.findData("compatible"))
+    dialog.address.setText("https://example.invalid/v1")
+    dialog.key.setText("fake-key")
+    dialog.request_done(["test-model"])
+    dialog.buttons.button(QDialogButtonBox.StandardButton.Save).click()
+    assert dialog.result() == QDialog.DialogCode.Accepted
+    reloaded = read_model(QSettings(str(path), QSettings.Format.IniFormat))
+    assert reloaded == ModelConfig("compatible", "https://example.invalid/v1", "test-model", "fake-key")
+    assert "fake-key" not in path.read_text(encoding="utf-8")
+    reopened = DiskSettings(settings, reloaded)
+    assert reopened.provider.currentData() == "compatible" and reopened.model.currentText() == "test-model"
+    credential.clear()
+    credential["CredentialBlob"] = b"legacy-key"
+    assert disk_model.load_key() == "legacy-key"
 
 
 def test_import_localized_windirstat_report(tmp_path):

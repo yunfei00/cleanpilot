@@ -32,20 +32,39 @@ class ModelConfig:
 
     def base_url(self) -> str:
         url = self.address.strip().rstrip("/")
-        parsed = urlsplit(url)
-        if (self.provider not in {"ollama", "compatible"} or not parsed.hostname
-                or parsed.username is not None or parsed.password is not None or parsed.query or parsed.fragment):
-            raise ValueError("请输入有效的模型服务地址")
-        host = parsed.hostname
         try:
-            local = ipaddress.ip_address(host).is_loopback
+            parsed = urlsplit(url)
+            port = parsed.port
         except ValueError:
-            local = host == "localhost"
-        if self.provider == "ollama" and not local:
-            raise ValueError("本地 Ollama 请使用回环地址，例如 http://127.0.0.1:11434")
-        if parsed.scheme != "https" and not (local and parsed.scheme == "http"):
+            raise ValueError("请输入有效的模型服务地址和端口") from None
+        if (self.provider not in {"ollama", "compatible"} or not parsed.hostname
+                or parsed.username is not None or parsed.password is not None or parsed.query or parsed.fragment
+                or port == 0 or any(char.isspace() or ord(char) < 32 for char in url) or "\\" in url):
+            raise ValueError("请输入有效的模型服务地址")
+        try:
+            address = ipaddress.ip_address(parsed.hostname)
+        except ValueError:
+            if not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.?", parsed.hostname, re.IGNORECASE) or re.fullmatch(r"[\d.]+", parsed.hostname):
+                raise ValueError("请输入有效的服务 IP 地址或主机名") from None
+        else:
+            if address.is_unspecified or address.is_multicast or str(address) == "255.255.255.255":
+                raise ValueError("请填写模型服务器实际可连接的地址")
+        if parsed.scheme not in {"http", "https"}:
+            raise ValueError("服务地址应以 http:// 或 https:// 开头")
+        if self.provider == "compatible" and parsed.scheme == "http" and not is_loopback(parsed.hostname):
             raise ValueError("在线模型服务地址必须使用 HTTPS")
         return url.removesuffix("/v1") + "/v1" if self.provider == "ollama" else url
+
+    @property
+    def on_this_computer(self) -> bool:
+        return self.provider == "ollama" and is_loopback(urlsplit(self.base_url()).hostname)
+
+
+def is_loopback(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host == "localhost"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -175,6 +194,7 @@ def explain(config: ModelConfig, payload: str, count: int) -> list[tuple[str, st
 
 
 CREDENTIAL_NAME = "CleanPilot/DiskModel"
+CREDENTIAL_FORMAT = "CleanPilot UTF-16"
 
 
 def load_key() -> str:
@@ -182,11 +202,16 @@ def load_key() -> str:
     import win32cred
 
     try:
-        return win32cred.CredRead(CREDENTIAL_NAME, win32cred.CRED_TYPE_GENERIC)["CredentialBlob"].decode("utf-8")
+        credential = win32cred.CredRead(CREDENTIAL_NAME, win32cred.CRED_TYPE_GENERIC)
+        blob = credential["CredentialBlob"]
+        encoding = "utf-16-le" if credential.get("Comment") == CREDENTIAL_FORMAT else "utf-8"
+        return blob.decode(encoding)
     except pywintypes.error as exc:
         if exc.winerror == 1168:
             return ""
         raise OSError("无法读取 Windows 凭据管理器") from None
+    except (TypeError, ValueError, KeyError, AttributeError):
+        raise OSError("保存的 API Key 无法读取，请重新输入") from None
 
 
 def save_key(key: str) -> None:
@@ -196,9 +221,12 @@ def save_key(key: str) -> None:
     try:
         if key:
             win32cred.CredWrite({"Type": win32cred.CRED_TYPE_GENERIC, "TargetName": CREDENTIAL_NAME,
-                                "CredentialBlob": key.encode("utf-8"), "Persist": win32cred.CRED_PERSIST_LOCAL_MACHINE}, 0)
+                                "Comment": CREDENTIAL_FORMAT, "CredentialBlob": key,
+                                "Persist": win32cred.CRED_PERSIST_LOCAL_MACHINE}, 0)
         else:
             win32cred.CredDelete(CREDENTIAL_NAME, win32cred.CRED_TYPE_GENERIC)
     except pywintypes.error as exc:
         if key or exc.winerror != 1168:
             raise OSError("无法更新 Windows 凭据管理器") from None
+    except (TypeError, ValueError):
+        raise OSError("无法保存 API Key，请检查凭据格式") from None

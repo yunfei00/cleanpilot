@@ -65,7 +65,7 @@ class DiskSettings(QDialog):
         models = QWidget()
         self.form = QFormLayout(models)
         self.provider = QComboBox()
-        for key, label in (("off", "关闭"), ("ollama", "本地 Ollama"), ("compatible", "OpenAI 兼容接口")):
+        for key, label in (("off", "关闭"), ("ollama", "Ollama（本机或局域网）"), ("compatible", "OpenAI 兼容接口")):
             self.provider.addItem(label, key)
         self.provider.setCurrentIndex(max(0, self.provider.findData(config.provider)))
         self.address = QLineEdit(config.address)
@@ -113,7 +113,7 @@ class DiskSettings(QDialog):
         for widget in (self.address, self.model, self.actions, self.status):
             self.form.setRowVisible(widget, provider != "off")
         self.form.setRowVisible(self.key, provider == "compatible")
-        self.address.setPlaceholderText("http://127.0.0.1:11434" if provider == "ollama" else "https://服务地址/v1")
+        self.address.setPlaceholderText("http://192.168.1.10:11434" if provider == "ollama" else "https://服务地址/v1")
         self.status.clear()
 
     def model_config(self):
@@ -159,6 +159,8 @@ class DiskSettings(QDialog):
             super().reject()
 
     def save(self):
+        if self.task is not None:
+            return
         config = self.model_config()
         try:
             if config.provider != "off":
@@ -174,5 +176,9 @@ class DiskSettings(QDialog):
         self.settings.setValue("disk/model/provider", config.provider)
         self.settings.setValue("disk/model/address", config.address)
         self.settings.setValue("disk/model/id", config.model)
+        self.settings.sync()
+        if self.settings.status() != QSettings.Status.NoError:
+            QMessageBox.warning(self, "无法保存", "无法写入 CleanPilot 设置，请检查当前用户的设置写入权限。")
+            return
         self.config = config
         self.accept()
